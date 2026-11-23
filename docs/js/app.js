@@ -85,6 +85,9 @@
       '<section class="setsec"><h3>Voice</h3>' +
         '<p class="setdesc">Used wherever a setting below is set to Voice, and for section names.</p>' +
         setSeg('voiceType', [['female', 'Female'], ['male', 'Male'], ['mine', 'My voice']]) +
+        '<p class="setdesc">Or pick a personality:</p>' +
+        setSeg('voiceType', [['drill', 'Drill Sergeant'], ['hype', 'Hype Coach']]) +
+        setSeg('voiceType', [['calm', 'Calm'], ['cheeky', 'Cheeky']]) +
         '<p class="setdesc" id="voice-info">' + ui.esc(A.voiceInfo()) + '</p>' +
         '<div id="myvoice"' + (S.settings().voiceType === 'mine' ? '' : ' hidden') + '>' + myVoicePanel() + '</div>' +
         '<button class="btn ghost wide" data-act="test-voice">Test voice</button>' +
@@ -169,7 +172,7 @@
       helpSection('Sound and voice',
         '<p class="setdesc">In Settings you can choose:</p>' +
         '<ul class="help-list">' +
-          '<li><b>Voice</b> — Female, Male, or My voice (your own recordings).</li>' +
+          '<li><b>Voice</b> — Female, Male, My voice (your own recordings), or a personality: Drill Sergeant, Hype Coach, Calm or Cheeky.</li>' +
           '<li><b>Countdown</b> — 3 beeps, voice, vibrate (Android) or muted, for the last 3 seconds of every section.</li>' +
           '<li><b>Halfway call</b> — voice, beep, vibrate (Android) or muted, halfway through a Work interval of 10 seconds or longer.</li>' +
           '<li><b>Section sounds</b> — a short tone and/or spoken names when a section starts.</li>' +
@@ -418,7 +421,10 @@
       var vi = doc.getElementById('voice-info');
       if (vi) vi.textContent = A.voiceInfo();
     }
-    var sibs = el.parentNode.querySelectorAll('button');
+    // The voice choice is split over several rows, so look at all of its buttons.
+    var sibs = el.getAttribute('data-key') === 'voiceType'
+      ? doc.querySelectorAll('button[data-act="set-choice"][data-key="voiceType"]')
+      : el.parentNode.querySelectorAll('button');
     for (var i = 0; i < sibs.length; i++) {
       var on = sibs[i] === el;
       sibs[i].classList.toggle('on', on);

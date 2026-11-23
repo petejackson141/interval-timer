@@ -193,7 +193,9 @@
       var st = IT.voice ? IT.voice.status() : { have: 0, total: 9 };
       return st.have ? st.have + ' of ' + st.total + ' phrases recorded. Anything not recorded uses the female voice.' : 'No phrases recorded yet.';
     }
-    return (s.voiceType === 'male' ? 'Male' : 'Female') + ' voice built into the app. It plays as sound, so your music isn’t lowered.';
+    var kind = IT.voice ? IT.voice.builtinKind(s.voiceType) : 'female';
+    var label = IT.voice ? IT.voice.BUILTIN[kind].label : 'Female';
+    return label + ' voice built into the app. It plays as sound, so your music isn’t lowered.';
   }
   try {
     if ('speechSynthesis' in g) {
@@ -210,7 +212,9 @@
   function say(text, opts) {
     try {
       if (!('speechSynthesis' in g)) return false;
-      var kind = IT.store.settings().voiceType === 'male' ? 'male' : 'female';
+      // Male or female phone voice, to match the chosen built-in voice as closely as it can.
+      var vt = IT.store.settings().voiceType;
+      var kind = (IT.voice && IT.voice.BUILTIN[vt] && IT.voice.BUILTIN[vt].male) ? 'male' : 'female';
       g.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(text);
       var v = pickVoice(kind);
@@ -229,7 +233,7 @@
   function speak(key, text, volume) {
     var s = IT.store.settings();
     if (s.voiceType === 'mine' && IT.voice && IT.voice.play(key, volume)) return true;
-    var kind = s.voiceType === 'male' ? 'male' : 'female';
+    var kind = IT.voice ? IT.voice.builtinKind(s.voiceType) : 'female';
     if (IT.voice && IT.voice.playBuiltin(kind, key, volume, function () { say(text, { volume: volume }); })) return true;
     return say(text, { volume: volume });
   }
@@ -289,6 +293,7 @@
     speak('n3', '3', s.volume);
     setTimeout(function () { speak('n2', '2', s.volume); }, 1000);
     setTimeout(function () { speak('n1', '1', s.volume); }, 2000);
+    setTimeout(function () { speak('work', 'Work', s.volume); }, 3000);   // so you hear the voice's personality too
   }
 
   // Slider previews: one sample of whatever that slider controls.

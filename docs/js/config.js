@@ -4,5 +4,5 @@
 (function (g) {
   g.IT = g.IT || {};
   g.IT.RELEASE = 'v1.25'; // release number shown in Settings (matches the zip name)
-  g.IT.VERSION = '13.11.2026.1955';
+  g.IT.VERSION = '23.11.2026.2030';
 })(self);

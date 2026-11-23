@@ -67,7 +67,7 @@
   }
   function prepare() {
     Object.keys(clips).forEach(decode);
-    prepareBuiltin(IT.store.settings().voiceType === 'male' ? 'male' : 'female');
+    prepareBuiltin(builtinKind(IT.store.settings().voiceType));
   }
 
   function playBuffer(buf, c, volume) {
@@ -91,7 +91,21 @@
     return true;
   }
 
-  // ----- built-in Female / Male voices -----
+  // ----- built-in voices: Female, Male and the four personalities -----
+  // Each one is a folder of nine clips in voices/ (e.g. voices/drill/n3.mp3).
+  // Personality voices made in ElevenLabs (Starter plan, commercial licence), 23.11.2026.
+  // `male` is only used if the clips can't load and the phone's own speech fills in.
+  var BUILTIN = {
+    female: { label: 'Female', male: false },
+    male:   { label: 'Male', male: true },
+    drill:  { label: 'Drill Sergeant', male: true },
+    hype:   { label: 'Hype Coach', male: false },
+    calm:   { label: 'Calm Instructor', male: false },
+    cheeky: { label: 'Cheeky Coach', male: true }
+  };
+  // The folder to play for a voice setting. "My voice" falls back to Female.
+  function builtinKind(voiceType) { return BUILTIN[voiceType] ? voiceType : 'female'; }
+
   // Small pre-made audio clips (voices/female/*.mp3, voices/male/*.mp3) played through
   // Web Audio. Unlike the phone's own text-to-speech, playing them as ordinary sound
   // does not lower (duck) music from other apps on iPhone.
@@ -384,6 +398,6 @@
       });
   });
 
-  IT.voice = { PHRASES: PHRASES, load: load, prepare: prepare, play: play, playBuiltin: playBuiltin, builtinFailed: function () { return builtin.failed; }, has: has, status: status, open: open, clearAll: clearAll };
+  IT.voice = { PHRASES: PHRASES, BUILTIN: BUILTIN, builtinKind: builtinKind, load: load, prepare: prepare, play: play, playBuiltin: playBuiltin, builtinFailed: function () { return builtin.failed; }, has: has, status: status, open: open, clearAll: clearAll };
   load();
 })(self);
