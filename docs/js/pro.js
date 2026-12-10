@@ -16,11 +16,19 @@
   var ENTITLEMENT = 'interval_studio_pro';   // RevenueCat entitlement identifier
   var CACHE_KEY = 'it.pro';                  // last known status, so the app opens in the right state
 
+  // Each call goes straight to the native plugin with nativePromise (the
+  // app has no @capacitor/core JavaScript, so there's no registerPlugin).
   var P = null;
   try {
     if (C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform() === 'android' &&
-        C.registerPlugin && (!C.isPluginAvailable || C.isPluginAvailable('Purchases'))) {
-      P = C.registerPlugin('Purchases');
+        C.nativePromise && (!C.isPluginAvailable || C.isPluginAvailable('Purchases'))) {
+      var call = function (method) {
+        return function (data) { return C.nativePromise('Purchases', method, data || {}); };
+      };
+      P = {
+        configure: call('configure'), getCustomerInfo: call('getCustomerInfo'), getOfferings: call('getOfferings'),
+        purchasePackage: call('purchasePackage'), restorePurchases: call('restorePurchases'), getAppUserID: call('getAppUserID')
+      };
     }
   } catch (e) { P = null; }
   var native = !!P;
