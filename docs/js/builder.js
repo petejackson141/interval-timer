@@ -45,7 +45,10 @@
           '<div class="sheetbg"></div>' +
           '<div class="rows gut" id="b-rows"></div>' +
         '</div>' +
-        '<div class="savebar"><button class="btn" data-act="b-save">Save workout</button></div>' +
+        (IT.pro.has()
+          ? '<div class="savebar"><button class="btn" data-act="b-save">Save workout</button></div>'
+          : '<div class="savebar"><p class="freenote">Free version: this workout isn’t saved. <button class="linkbtn" data-act="paywall">Get Pro</button></p>' +
+            '<button class="btn" data-act="b-save">Start workout</button></div>') +
       '</div>'
     );
     renderRows();
@@ -260,6 +263,12 @@
   }
 
   function save() {
+    var free = !IT.pro.has();
+    if (free && !String(B.draft.name || '').trim()) {   // a free workout doesn't need a name
+      B.draft.name = 'Quick workout';
+      var nm = document.getElementById('b-name');
+      if (nm) nm.value = B.draft.name;
+    }
     var errs = M.validate(B.draft);
     if (errs.length) {
       B.errIds = errs.map(function (e) { return e.id; }).filter(Boolean);
@@ -278,6 +287,15 @@
     w.name = String(w.name).trim();
     w.updatedAt = Date.now();
     if (!w.createdAt) w.createdAt = w.updatedAt;
+    if (free) {
+      // Free version: one workout at a time, held in memory and never saved.
+      w.id = 'free';
+      S.setTemp(w);
+      delete drafts[B.key];
+      B = null;
+      location.hash = '#/play/free';
+      return;
+    }
     S.save(w);
     delete drafts[B.key];
     B = null;

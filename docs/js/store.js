@@ -50,7 +50,12 @@
   function list() {
     return all().slice().sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
   }
+  // A free user's one workout: kept in memory only, so it's gone when the app closes.
+  var temp = null;
+  function setTemp(w) { temp = w; }
+
   function get(id) {
+    if (id === 'free') return temp;
     return all().filter(function (w) { return w.id === id; })[0] || null;
   }
   function save(w) {
@@ -164,7 +169,7 @@
   }
 
   IT.store = {
-    migrateOnce: migrateOnce, seedOnce: seedOnce, list: list, get: get, save: save, remove: remove, duplicate: duplicate,
+    migrateOnce: migrateOnce, seedOnce: seedOnce, list: list, get: get, save: save, setTemp: setTemp, remove: remove, duplicate: duplicate,
     settings: settings, setSetting: setSetting, exportJSON: exportJSON, importJSON: importJSON
   };
 })(self);

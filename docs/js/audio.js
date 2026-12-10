@@ -231,6 +231,9 @@
   // this phrase, otherwise the built-in clip for that voice. The phone's own speech
   // is only a last resort, because on iPhone it lowers the music volume.
   function speak(key, text, volume) {
+    // Voices are part of Interval Studio Pro. Returning false makes the countdown
+    // and halfway call fall back to beeps, and section names stay quiet.
+    if (IT.pro && !IT.pro.has()) return false;
     var s = IT.store.settings();
     if (s.voiceType === 'mine' && IT.voice && IT.voice.play(key, volume)) return true;
     var kind = IT.voice ? IT.voice.builtinKind(s.voiceType) : 'female';

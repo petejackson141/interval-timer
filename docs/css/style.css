@@ -569,3 +569,37 @@ button:focus-visible, [role="button"]:focus-visible { outline: 3px solid #2B5BFF
 .policy .muted { opacity: .7; font-size: 14px; }
 .policy .box { border: 1px solid rgba(0,0,0,.1); border-radius: 14px; padding: 12px 14px; margin: 14px 0; }
 .policy a { color: #F0343F; }
+
+/* ---- Interval Studio Pro: paywall, locked cards, free-version notes ---- */
+.linkbtn { padding: 0; border: 0; background: none; color: #F0134D; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
+.probar {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
+  padding: 14px 18px; border: 0; border-radius: 22px; text-align: left;
+  background: linear-gradient(135deg, #FF6B4A, #F0134D); color: #fff;
+}
+.probar b { font-size: 18px; font-weight: 800; }
+.probar span { font-size: 15px; font-weight: 600; opacity: .92; }
+.probar:active { transform: scale(.98); }
+.card.locked { opacity: .6; }
+.card.locked h2 .ic { width: 20px; height: 20px; margin-right: 6px; vertical-align: -3px; }
+.freenote { margin: 0 0 10px; color: var(--muted); font-size: 15px; font-weight: 600; text-align: center; }
+.substatus { padding: 14px; margin: 6px 0 4px; background: #F1F2F6; border-radius: 18px; }
+.substatus b { display: block; font-size: 20px; font-weight: 800; }
+.substatus small { display: block; margin-top: 2px; color: var(--muted); font-size: 15px; }
+.sid { font-family: ui-monospace, Menlo, monospace; font-size: 13px; word-break: break-all; }
+.pw-tag { margin: -6px 0 14px; color: var(--muted); font-size: 17px; font-weight: 700; }
+.pw-list { list-style: none; margin: 0 0 16px; padding: 0; }
+.pw-list li { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 10px; font-size: 16.5px; font-weight: 600; line-height: 1.35; }
+.pw-list .ic { flex: none; width: 22px; height: 22px; color: #16C784; }
+.pw-plans { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.pw-plan {
+  display: flex; justify-content: space-between; align-items: center; min-height: 60px; padding: 0 18px;
+  border: 2px solid var(--line); border-radius: 18px; background: #fff; color: var(--ink); font-size: 17px;
+}
+.pw-plan b { font-weight: 800; }
+.pw-plan span { font-weight: 700; }
+.pw-plan.on { border-color: #F0134D; box-shadow: 0 0 0 2px rgba(240, 19, 77, .15); }
+.pw-fine { margin: 10px 0 14px; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+.paywall .btn.ghost.wide { margin-top: 4px; }
+.pw-links { display: flex; justify-content: center; gap: 10px; margin: 14px 0 4px; color: var(--muted); font-size: 15px; }
+.pw-links .linkbtn { color: var(--muted); font-weight: 700; }

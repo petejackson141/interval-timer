@@ -11,6 +11,13 @@
     var page = parts[0], id = parts[1];
     IT.library.leave(); IT.player.leave(); IT.builder.leave();
     ui.closeOverlay();
+    // A locked workout (no Pro) can't be played or edited: show the library and the paywall.
+    if ((page === 'play' || page === 'edit') && id && IT.library.locked(id)) {
+      try { g.history.replaceState(null, '', '#/'); } catch (e) { /* ignore */ }
+      IT.library.open();
+      openPaywall();
+      return;
+    }
     if (page === 'play' && id) IT.player.open(id);
     else if (page === 'edit' && id) IT.builder.open(id);
     else if (page === 'new') IT.builder.open(null);
@@ -82,8 +89,11 @@
         // The Android app is updated through the Play Store, so no button there.
         ((IT.native && IT.native.available) ? '' : '<button class="btn ghost" data-act="check-update">Check for updates</button>') + '</div>' +
 
+      subscriptionSection() +
+
       '<section class="setsec"><h3>Voice</h3>' +
         '<p class="setdesc">Used wherever a setting below is set to Voice, and for section names.</p>' +
+        (IT.pro.has() ? '' : '<p class="setdesc"><b>Voices are part of Interval Studio Pro.</b> Until then, beeps play instead. <button class="linkbtn" data-act="paywall">Get Pro</button></p>') +
         setSeg('voiceType', [['female', 'Female'], ['male', 'Male'], ['mine', 'My voice']]) +
         '<p class="setdesc">Or pick a personality:</p>' +
         setSeg('voiceType', [['drill', 'Drill Sergeant'], ['hype', 'Hype Coach']]) +
@@ -139,6 +149,99 @@
         '<button class="btn ghost wide" data-act="privacy">Privacy policy</button>' +
       '</section>'
     );
+    var sid = doc.getElementById('support-id');
+    if (sid) IT.pro.supportId().then(function (id) { sid.textContent = id || 'not available yet'; });
+  }
+
+  // ----- Interval Studio Pro (Android app only) -----
+  // Settings › Subscription: status, Manage subscription, Restore purchases and
+  // the Support ID (Pete grants closed testers Pro to that ID in RevenueCat).
+  function subscriptionSection() {
+    if (!IT.pro.native) return '';
+    var pro = IT.pro.has();
+    return '<section class="setsec"><h3>Subscription</h3>' +
+      '<div class="substatus"><b>' + (pro ? 'Interval Studio Pro' : 'Free version') + '</b>' +
+        '<small>' + (pro ? 'Saving and every voice are switched on.' : 'One workout at a time, not saved, with beeps instead of voices.') + '</small></div>' +
+      '<div class="setbtns">' +
+        (pro ? '' : '<button class="btn" data-act="paywall">See Pro</button>') +
+        '<button class="btn ghost" data-act="manage-sub">Manage subscription</button></div>' +
+      '<button class="btn ghost wide" data-act="restore">Restore purchases</button>' +
+      '<p class="setdesc">Support ID: <span id="support-id" class="sid">…</span> <button class="linkbtn" data-act="copy-support">Copy</button></p>' +
+    '</section>';
+  }
+
+  // Redraw the current screen after Pro changes, but never interrupt a workout.
+  function refreshScreen() {
+    if (IT.player.isActive()) return;
+    if (ui.isOverlayOpen()) ui.closeOverlay();
+    route();
+  }
+
+  // The paywall. Prices come live from Google Play, in the user's own currency.
+  var PW = { plans: null, pick: 'annual', busy: false };
+  var K_SEEN = 'intervaltimer:paywallSeen';
+
+  function paywallHead() {
+    function li(t) { return '<li>' + ui.icon('check') + '<span>' + t + '</span></li>'; }
+    return '<h2 class="sheet-title">Interval Studio Pro</h2>' +
+      '<p class="pw-tag">Save every workout. Train with a voice.</p>' +
+      '<ul class="pw-list">' +
+        li('Unlimited saved workouts') +
+        li('Every voice, including Drill Sergeant, Hype Coach, Calm and Cheeky') +
+        li('Record your own voice') +
+      '</ul>';
+  }
+  function paywallFoot() {
+    return '<button class="btn ghost wide" data-act="pw-free">Continue with the free version</button>' +
+      '<div class="pw-links"><button class="linkbtn" data-act="restore">Restore purchases</button><span>·</span>' +
+      '<button class="linkbtn" data-act="privacy">Privacy</button></div>';
+  }
+  function planBtn(key, pkg) {
+    var on = PW.pick === key;
+    var per = key === 'annual' ? 'a year' : 'a month';
+    return '<button class="pw-plan' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="pw-pick" data-plan="' + key + '">' +
+      '<b>' + (key === 'annual' ? 'Yearly' : 'Monthly') + '</b><span>' + ui.esc(pkg.product.priceString) + ' ' + per + '</span></button>';
+  }
+  function renderPlans() {
+    var el = doc.getElementById('pw-body');
+    if (!el) return;
+    var p = PW.plans;
+    var pkg = p && p[PW.pick];
+    if (!pkg) { renderOffline(); return; }
+    var trial = IT.pro.hasTrial(pkg);
+    var price = ui.esc(pkg.product.priceString);
+    var per = PW.pick === 'annual' ? 'a year' : 'a month';
+    var every = PW.pick === 'annual' ? 'every year' : 'every month';
+    el.innerHTML =
+      '<div class="pw-plans">' + (p.annual ? planBtn('annual', p.annual) : '') + (p.monthly ? planBtn('monthly', p.monthly) : '') + '</div>' +
+      '<button class="btn wide" data-act="pw-buy">' + (trial ? 'Start 30-day free trial' : 'Subscribe') + '</button>' +
+      '<p class="pw-fine">' + (trial
+        ? 'Free for 30 days, then ' + price + ' ' + per + '. Renews automatically ' + every + ' until you cancel. Cancel in Google Play before the trial ends and you won’t be charged.'
+        : price + ' ' + per + '. Renews automatically ' + every + ' until you cancel. Cancel any time in Google Play.') + '</p>' +
+      paywallFoot();
+  }
+  function renderOffline() {
+    var el = doc.getElementById('pw-body');
+    if (!el) return;
+    el.innerHTML = '<p class="setdesc">Connect to the internet to see the prices.</p>' +
+      '<button class="btn wide" data-act="pw-retry">Try again</button>' + paywallFoot();
+  }
+  function loadPlans() {
+    IT.pro.plans().then(function (p) {
+      PW.plans = p;
+      if (!p.annual && p.monthly) PW.pick = 'monthly';
+      renderPlans();
+    }, function () { PW.plans = null; renderOffline(); });
+  }
+  function openPaywall() {
+    if (!IT.pro.native) return;
+    PW.busy = false;
+    try { g.localStorage.setItem(K_SEEN, '1'); } catch (e) { /* ignore */ }
+    ui.sheet('<div class="paywall">' + paywallHead() + '<div id="pw-body"><p class="setdesc">Loading prices…</p></div></div>');
+    loadPlans();
+  }
+  function paywallSeen() {
+    try { return g.localStorage.getItem(K_SEEN) === '1'; } catch (e) { return true; }
   }
 
   function helpSection(title, bodyHTML) {
@@ -168,6 +271,12 @@
             '<p class="setdesc">The Back button never stops a workout: it just puts the app in the background. To stop, pause and tap the reset button at the top right.</p>'
           : '')
       ) +
+
+      (inApp ? helpSection('Free and Pro',
+        '<p class="setdesc">Without Pro you can build and run one workout at a time. It isn’t saved, and beeps play instead of voices. The example workout is always free.</p>' +
+        '<p class="setdesc">Interval Studio Pro saves every workout and unlocks every voice, including your own recordings. It starts with a 30-day free trial. If Pro ends, your saved workouts stay on the phone, locked, and come back as soon as you subscribe again.</p>' +
+        '<p class="setdesc">To change or cancel your subscription, go to Settings → Subscription → Manage subscription, which opens Google Play.</p>'
+      ) : '') +
 
       helpSection('Sound and voice',
         '<p class="setdesc">In Settings you can choose:</p>' +
@@ -336,6 +445,42 @@
   on('settings', openSettings);
   on('help', function () { ui.closeOverlay(); openHelp(); });
   on('privacy', openPrivacy);
+  on('paywall', function () { ui.closeOverlay(); openPaywall(); });
+  on('locked', function () { openPaywall(); });
+  on('pw-free', function () { ui.closeOverlay(); });
+  on('pw-retry', loadPlans);
+  on('pw-pick', function (el) { PW.pick = el.getAttribute('data-plan'); renderPlans(); });
+  on('pw-buy', function (el) {
+    if (PW.busy || !PW.plans || !PW.plans[PW.pick]) return;
+    PW.busy = true;
+    el.disabled = true;
+    el.textContent = 'Opening Google Play…';
+    IT.pro.buy(PW.plans[PW.pick]).then(function (r) {
+      PW.busy = false;
+      if (r.pro) { ui.closeOverlay(); refreshScreen(); ui.toast('Welcome to Interval Studio Pro'); }
+      else renderPlans();   // cancelled: back to the paywall, no message
+    }, function () {
+      PW.busy = false;
+      renderPlans();
+      ui.toast('The payment didn’t go through, so you haven’t been charged.');
+    });
+  });
+  on('restore', function () {
+    ui.toast('Checking Google Play…');
+    IT.pro.restore().then(function (pro) {
+      if (pro) { ui.closeOverlay(); refreshScreen(); ui.toast('Interval Studio Pro restored'); }
+      else ui.toast('No Pro subscription found on this Google account');
+    }, function () { ui.toast('Couldn’t reach Google Play. Check your connection and try again.'); });
+  });
+  on('manage-sub', function () { g.location.href = IT.pro.manageLink(); });
+  on('copy-support', function () {
+    var el = doc.getElementById('support-id');
+    var text = el ? el.textContent : '';
+    if (!text || text === '…') return;
+    if (g.navigator.clipboard && g.navigator.clipboard.writeText) {
+      g.navigator.clipboard.writeText(text).then(function () { ui.toast('Support ID copied'); }, function () { ui.toast(text); });
+    } else ui.toast(text);
+  });
   on('close-overlay', function () { ui.closeOverlay(); });
   on('dlg-yes', function () { ui.settleDialog(true); ui.closeOverlay(); });
   on('dlg-no', function () { ui.settleDialog(false); ui.closeOverlay(); });
@@ -413,6 +558,8 @@
     if (sl) sl.classList.toggle('off', off);
   }
   on('set-choice', function (el) {
+    // Picking a voice needs Pro; the stored choice is left as it is.
+    if (el.getAttribute('data-key') === 'voiceType' && !IT.pro.has()) { ui.closeOverlay(); openPaywall(); return; }
     S.setSetting(el.getAttribute('data-key'), el.getAttribute('data-val'));
     dimSlider(el.getAttribute('data-key'), el.getAttribute('data-val') === 'off' || el.getAttribute('data-val') === 'vibrate');
     if (el.getAttribute('data-key') === 'voiceType') {
@@ -435,7 +582,10 @@
     setTimeout(function () { if (!IT.player.isRunning()) A.suspend(); }, 3500);
   }
   on('test-countdown', function () { A.testCountdown(); stopTestSound(); });
-  on('test-voice', function () { A.testVoice(); stopTestSound(); });
+  on('test-voice', function () {
+    if (!IT.pro.has()) { ui.closeOverlay(); openPaywall(); return; }
+    A.testVoice(); stopTestSound();
+  });
   on('test-halfway', function () { A.testHalfway(); stopTestSound(); });
   on('export', openExport);
   on('import', openImport);
@@ -585,6 +735,13 @@
   S.migrateOnce();
   S.seedOnce();
   route();
+
+  // Start RevenueCat. The paywall shows once on first launch (with "Continue with
+  // the free version"); after that only when someone taps something locked.
+  IT.pro.onChange(refreshScreen);
+  IT.pro.start().then(function () {
+    if (IT.pro.native && !IT.pro.has() && !paywallSeen() && !ui.isOverlayOpen() && !IT.player.isActive()) openPaywall();
+  });
 
   if ('serviceWorker' in g.navigator) {
     g.addEventListener('load', function () {

@@ -287,6 +287,7 @@
     A.announce('finish', 'Workout complete');
     releaseWake();
     renderState();
+    if (IT.pro) IT.pro.settle();   // a Pro change that arrived during the workout applies now
     setTimeout(function () { if (P && P.status === 'done') A.suspend(); }, 2500);
   }
 
@@ -330,6 +331,7 @@
     stopTimer(); releaseWake(); A.suspend();
     if (IT.native) IT.native.stop();
     P = null;
+    if (IT.pro) IT.pro.settle();
   }
   // Buttons pressed on the lock-screen card or headphones.
   function remote(a) {
