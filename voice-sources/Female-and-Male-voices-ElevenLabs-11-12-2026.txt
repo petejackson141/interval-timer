@@ -111,9 +111,16 @@ Date:                  11 Dec 2026
 Plan:                  ElevenLabs Starter (paid, commercial licence)
 Proof:                 ElevenLabs invoice in petejackson141 Drive ›
                        apps › ElevenLabs billing documents
-Model and settings:    ______________________________
+Model and settings:    Eleven v4, Stability 50% (set by accident; the plan
+                       was 75-80%), Similarity 75%, Style 0, Auto-tag off
 Voice names:           IS - Female, IS - Male (Voice Design)
 Voice descriptions:    as above (calm, neutral version, rewritten 11 Dec 2026
                        12:22 because the first ones were too excitable)
 Original downloads:    ~/interval-timer/voice-sources/female and /male
 Cleaned copies:        ~/interval-timer/docs/voices/female and /male
+Cleaned on:            11 Dec 2026, by Claude (ffmpeg): silence trimmed,
+                       5 ms fade-in / 15 ms fade-out, levelled to -18 LUFS,
+                       peaks limited to -1 dB, 24 kHz mono 80 kbps MP3
+Old Sep 2026 clips:    archived in ~/interval-timer/voice-sources/archive-sep-2026
+                       (female and male), not deleted
+In the app from:       v1.29 (11.12.2026.1840)

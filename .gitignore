@@ -5,3 +5,6 @@ keystore.properties
 
 # Claude's backup zips - kept on this PC only, not on GitHub
 Claude outputs/
+
+# Mac system files
+.DS_Store
