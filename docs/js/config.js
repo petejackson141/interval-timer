@@ -3,6 +3,6 @@
 // also makes the browser install a fresh service worker and cache.
 (function (g) {
   g.IT = g.IT || {};
-  g.IT.RELEASE = 'v1.27';
-  g.IT.VERSION = '10.12.2026.1935';
+  g.IT.RELEASE = 'v1.28';
+  g.IT.VERSION = '11.12.2026.1300';
 })(self);

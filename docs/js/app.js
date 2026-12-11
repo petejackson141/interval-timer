@@ -56,10 +56,12 @@
       '<span class=\"switch\"><input type=\"checkbox\" data-set=\"' + key + '\"' + (s[key] ? ' checked' : '') + '><i></i></span></label>';
   }
   function setSeg(key, options) {
-    var cur = S.settings()[key];
+    // For the voice, show the one that actually plays (Female stands in for a Pro voice without Pro).
+    var cur = key === 'voiceType' ? IT.voice.active() : S.settings()[key];
     return '<div class=\"seg\" role=\"group\">' + options.map(function (o) {
       var on = o[0] === cur;
-      return '<button type=\"button\" class=\"' + (on ? 'on' : '') + '\" aria-pressed=\"' + on + '\" data-act=\"set-choice\" data-key=\"' + key + '\" data-val=\"' + o[0] + '\">' + o[1] + '</button>';
+      var lock = key === 'voiceType' && !IT.pro.has() && !IT.voice.isFree(o[0]);
+      return '<button type=\"button\" class=\"' + (on ? 'on' : '') + '\" aria-pressed=\"' + on + '\" data-act=\"set-choice\" data-key=\"' + key + '\" data-val=\"' + o[0] + '\"' + (lock ? ' aria-label=\"' + o[1] + ', needs Interval Studio Pro\"' : '') + '>' + o[1] + (lock ? ui.icon('lock', 'seglock') : '') + '</button>';
     }).join('') + '</div>';
   }
 
@@ -93,7 +95,7 @@
 
       '<section class="setsec"><h3>Voice</h3>' +
         '<p class="setdesc">Used wherever a setting below is set to Voice, and for section names.</p>' +
-        (IT.pro.has() ? '' : '<p class="setdesc"><b>Voices are part of Interval Studio Pro.</b> Until then, beeps play instead. <button class="linkbtn" data-act="paywall">Get Pro</button></p>') +
+        (IT.pro.has() ? '' : '<p class="setdesc">Female and Male are free. <b>My voice and the personality voices are part of Interval Studio Pro.</b> <button class="linkbtn" data-act="paywall">Get Pro</button></p>') +
         setSeg('voiceType', [['female', 'Female'], ['male', 'Male'], ['mine', 'My voice']]) +
         '<p class="setdesc">Or pick a personality:</p>' +
         setSeg('voiceType', [['drill', 'Drill Sergeant'], ['hype', 'Hype Coach']]) +
@@ -161,7 +163,7 @@
     var pro = IT.pro.has();
     return '<section class="setsec"><h3>Subscription</h3>' +
       '<div class="substatus"><b>' + (pro ? 'Interval Studio Pro' : 'Free version') + '</b>' +
-        '<small>' + (pro ? 'Saving and every voice are switched on.' : 'One workout at a time, not saved, with beeps instead of voices.') + '</small></div>' +
+        '<small>' + (pro ? 'Saving and every voice are switched on.' : 'One workout at a time, not saved. Female and Male voices.') + '</small></div>' +
       '<div class="setbtns">' +
         (pro ? '' : '<button class="btn" data-act="paywall">See Pro</button>') +
         '<button class="btn ghost" data-act="manage-sub">Manage subscription</button></div>' +
@@ -184,10 +186,10 @@
   function paywallHead() {
     function li(t) { return '<li>' + ui.icon('check') + '<span>' + t + '</span></li>'; }
     return '<h2 class="sheet-title">Interval Studio Pro</h2>' +
-      '<p class="pw-tag">Save every workout. Train with a voice.</p>' +
+      '<p class="pw-tag">Save every workout. Train with a personality.</p>' +
       '<ul class="pw-list">' +
         li('Unlimited saved workouts') +
-        li('Every voice, including Drill Sergeant, Hype Coach, Calm and Cheeky') +
+        li('Personality voices: Drill Sergeant, Hype Coach, Calm and Cheeky') +
         li('Record your own voice') +
       '</ul>';
   }
@@ -273,8 +275,8 @@
       ) +
 
       (inApp ? helpSection('Free and Pro',
-        '<p class="setdesc">Without Pro you can build and run one workout at a time. It isn’t saved, and beeps play instead of voices. The example workout is always free.</p>' +
-        '<p class="setdesc">Interval Studio Pro saves every workout and unlocks every voice, including your own recordings. It starts with a 30-day free trial. If Pro ends, your saved workouts stay on the phone, locked, and come back as soon as you subscribe again.</p>' +
+        '<p class="setdesc">Without Pro you can build and run one workout at a time. It isn’t saved. You can use beeps or the Female and Male voices. The example workout is always free.</p>' +
+        '<p class="setdesc">Interval Studio Pro saves every workout and unlocks the personality voices (Drill Sergeant, Hype Coach, Calm and Cheeky) and My voice, your own recordings. It starts with a 30-day free trial. If Pro ends, your saved workouts stay on the phone, locked, and come back as soon as you subscribe again.</p>' +
         '<p class="setdesc">To change or cancel your subscription, go to Settings → Subscription → Manage subscription, which opens Google Play.</p>'
       ) : '') +
 
@@ -558,8 +560,8 @@
     if (sl) sl.classList.toggle('off', off);
   }
   on('set-choice', function (el) {
-    // Picking a voice needs Pro; the stored choice is left as it is.
-    if (el.getAttribute('data-key') === 'voiceType' && !IT.pro.has()) { ui.closeOverlay(); openPaywall(); return; }
+    // Female and Male are free; any other voice needs Pro (the stored choice is left as it is).
+    if (el.getAttribute('data-key') === 'voiceType' && !IT.pro.has() && !IT.voice.isFree(el.getAttribute('data-val'))) { ui.closeOverlay(); openPaywall(); return; }
     S.setSetting(el.getAttribute('data-key'), el.getAttribute('data-val'));
     dimSlider(el.getAttribute('data-key'), el.getAttribute('data-val') === 'off' || el.getAttribute('data-val') === 'vibrate');
     if (el.getAttribute('data-key') === 'voiceType') {
@@ -583,7 +585,6 @@
   }
   on('test-countdown', function () { A.testCountdown(); stopTestSound(); });
   on('test-voice', function () {
-    if (!IT.pro.has()) { ui.closeOverlay(); openPaywall(); return; }
     A.testVoice(); stopTestSound();
   });
   on('test-halfway', function () { A.testHalfway(); stopTestSound(); });

@@ -67,7 +67,7 @@
   }
   function prepare() {
     Object.keys(clips).forEach(decode);
-    prepareBuiltin(builtinKind(IT.store.settings().voiceType));
+    prepareBuiltin(builtinKind(active()));
   }
 
   function playBuffer(buf, c, volume) {
@@ -105,6 +105,16 @@
   };
   // The folder to play for a voice setting. "My voice" falls back to Female.
   function builtinKind(voiceType) { return BUILTIN[voiceType] ? voiceType : 'female'; }
+
+  // Free version (no Pro): only Female and Male. If Pro ends while a Pro voice
+  // (a personality or My voice) is chosen, the choice is kept for when Pro comes
+  // back, but Female plays in the meantime.
+  var FREE_VOICES = ['female', 'male'];
+  function isFree(voiceType) { return FREE_VOICES.indexOf(voiceType) >= 0; }
+  function active() {
+    var vt = IT.store.settings().voiceType;
+    return (IT.pro && !IT.pro.has() && !isFree(vt)) ? 'female' : vt;
+  }
 
   // Small pre-made audio clips (voices/female/*.mp3, voices/male/*.mp3) played through
   // Web Audio. Unlike the phone's own text-to-speech, playing them as ordinary sound
@@ -398,6 +408,6 @@
       });
   });
 
-  IT.voice = { PHRASES: PHRASES, BUILTIN: BUILTIN, builtinKind: builtinKind, load: load, prepare: prepare, play: play, playBuiltin: playBuiltin, builtinFailed: function () { return builtin.failed; }, has: has, status: status, open: open, clearAll: clearAll };
+  IT.voice = { PHRASES: PHRASES, BUILTIN: BUILTIN, builtinKind: builtinKind, isFree: isFree, active: active, load: load, prepare: prepare, play: play, playBuiltin: playBuiltin, builtinFailed: function () { return builtin.failed; }, has: has, status: status, open: open, clearAll: clearAll };
   load();
 })(self);

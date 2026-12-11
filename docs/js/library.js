@@ -41,7 +41,7 @@
           '<div class="sheettop"><button class="playbtn" data-act="new" aria-label="New workout">' + ui.icon('plus') + '</button></div>' +
           '<div class="rows list">' +
             (IT.pro.native && !IT.pro.has()
-              ? '<button class="probar" data-act="paywall"><b>Interval Studio Pro</b><span>Save your workouts and train with a voice</span></button>'
+              ? '<button class="probar" data-act="paywall"><b>Interval Studio Pro</b><span>Save your workouts and unlock every voice</span></button>'
               : '') +
             body + '</div>' +
         '</div>' +

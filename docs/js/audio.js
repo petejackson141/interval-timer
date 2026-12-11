@@ -188,12 +188,12 @@
 
   // Which system voice is used, in words, for the Settings screen.
   function voiceInfo() {
-    var s = IT.store.settings();
-    if (s.voiceType === 'mine') {
+    var vt = IT.voice ? IT.voice.active() : IT.store.settings().voiceType;
+    if (vt === 'mine') {
       var st = IT.voice ? IT.voice.status() : { have: 0, total: 9 };
       return st.have ? st.have + ' of ' + st.total + ' phrases recorded. Anything not recorded uses the female voice.' : 'No phrases recorded yet.';
     }
-    var kind = IT.voice ? IT.voice.builtinKind(s.voiceType) : 'female';
+    var kind = IT.voice ? IT.voice.builtinKind(vt) : 'female';
     var label = IT.voice ? IT.voice.BUILTIN[kind].label : 'Female';
     return label + ' voice built into the app. It plays as sound, so your music isn’t lowered.';
   }
@@ -213,7 +213,7 @@
     try {
       if (!('speechSynthesis' in g)) return false;
       // Male or female phone voice, to match the chosen built-in voice as closely as it can.
-      var vt = IT.store.settings().voiceType;
+      var vt = IT.voice ? IT.voice.active() : IT.store.settings().voiceType;
       var kind = (IT.voice && IT.voice.BUILTIN[vt] && IT.voice.BUILTIN[vt].male) ? 'male' : 'female';
       g.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(text);
@@ -231,12 +231,11 @@
   // this phrase, otherwise the built-in clip for that voice. The phone's own speech
   // is only a last resort, because on iPhone it lowers the music volume.
   function speak(key, text, volume) {
-    // Voices are part of Interval Studio Pro. Returning false makes the countdown
-    // and halfway call fall back to beeps, and section names stay quiet.
-    if (IT.pro && !IT.pro.has()) return false;
-    var s = IT.store.settings();
-    if (s.voiceType === 'mine' && IT.voice && IT.voice.play(key, volume)) return true;
-    var kind = IT.voice ? IT.voice.builtinKind(s.voiceType) : 'female';
+    // Female and Male are free; the personality voices and My voice need Pro.
+    // Without Pro, IT.voice.active() swaps a Pro voice for Female.
+    var vt = IT.voice ? IT.voice.active() : IT.store.settings().voiceType;
+    if (vt === 'mine' && IT.voice && IT.voice.play(key, volume)) return true;
+    var kind = IT.voice ? IT.voice.builtinKind(vt) : 'female';
     if (IT.voice && IT.voice.playBuiltin(kind, key, volume, function () { say(text, { volume: volume }); })) return true;
     return say(text, { volume: volume });
   }

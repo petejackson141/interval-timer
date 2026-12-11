@@ -1,0 +1,119 @@
+INTERVAL STUDIO: NEW FEMALE AND MALE VOICES (ElevenLabs)
+Session: Fri 11 Dec 2026, 09:30, with Claude
+File: ~/interval-timer/voice-sources/Female-and-Male-voices-ElevenLabs-11-12-2026.txt
+
+WHY
+The Female and Male clips in the app (docs/voices/female and docs/voices/male,
+9 clips each) were made by Claude on 21 Sep 2026, but which speech engine made
+them was never recorded, so their licence can't be proved for a paid app.
+We remake them in ElevenLabs while the paid Starter plan (commercial licence)
+is still active (it renews about 22-23 Dec 2026).
+
+======================================================================
+BEFORE YOU START
+======================================================================
+1. Sign in to ElevenLabs (Bitwarden entry for ElevenLabs).
+2. Check the plan still shows Starter (paid). Free-plan audio can't be used
+   in a paid app.
+3. The downloads go in these two folders:
+     ~/interval-timer/voice-sources/female
+     ~/interval-timer/voice-sources/male
+   (Already made by Claude on 10 Dec.)
+
+======================================================================
+SETTINGS (same for both voices)
+======================================================================
+- Updated 11 Dec 2026 (12:22): these voices must be completely neutral and
+  calm, so the settings are flatter than the personality voices:
+  Eleven v4, Stability 75-80%, Similarity 75%, Style 0, Auto-tag off.
+- Type every line with a full stop, never an exclamation mark (see THE NINE
+  LINES below). Exclamation marks make ElevenLabs add energy.
+- Judge each voice by "Rest." first: if that sounds calm, the rest usually will.
+- Generate 2 or 3 takes of each line and keep the best.
+- Download each as MP3, named EXACTLY by its key (n3.mp3, n2.mp3 ... finish.mp3).
+
+======================================================================
+VOICE 1: FEMALE
+======================================================================
+In Voice Creation › Voice Design › Create new, paste this description:
+
+  A calm, neutral female voice in her thirties. Neutral, international
+  English accent. Even, steady and matter-of-fact, like a clear
+  announcement, with no excitement, energy or enthusiasm. Flat, level
+  intonation that does not rise at the end of words. Relaxed, unhurried
+  pace, soft and clear. Studio-quality recording, close to the microphone,
+  no background noise or music.
+
+Save the voice as:  IS - Female
+
+======================================================================
+VOICE 2: MALE
+======================================================================
+In Voice Creation › Voice Design › Create new, paste this description:
+
+  A calm, neutral male voice in his thirties. Neutral, international
+  English accent. Even, steady and matter-of-fact, like a clear
+  announcement, with no excitement, energy or enthusiasm. Flat, level
+  intonation that does not rise at the end of words. Relaxed, unhurried
+  pace, low-to-mid range, soft and clear. Studio-quality recording, close
+  to the microphone, no background noise or music.
+
+Save the voice as:  IS - Male
+
+======================================================================
+THE NINE LINES (record the same nine for BOTH voices)
+======================================================================
+These match the app's own wording (voice.js), so on-screen and spoken words agree.
+"Type in ElevenLabs" uses full stops only, to keep the voice calm. The app's
+on-screen text does not change.
+
+  Key        When it plays                       Type in ElevenLabs
+  n3         Countdown                           Three.
+  n2         Countdown                           Two.
+  n1         Countdown                           One.
+  half       Halfway through a Work interval     Half way there.
+  getready   A Get ready section starts          Get ready.
+  work       A Work section starts               Work.
+  rest       A Rest section starts               Rest.
+  reset      A Round rest starts                 Round rest.
+  finish     The whole workout is done           Workout complete.
+
+TIMING
+- Three, Two, One play one second apart: each must be well under a second
+  (the current clips are about 0.5-0.6 s). If a take drags, generate again.
+- Every other line: under about 1.5 seconds (current clips: 0.6-1.2 s).
+- Three, Two and One should sound alike, so the countdown is even.
+
+Save the female clips in voice-sources/female and the male clips in
+voice-sources/male, then tell Claude.
+
+======================================================================
+WHAT CLAUDE DOES NEXT (after your yes for each step)
+======================================================================
+1. Check every clip: length, silence at the start, loudness.
+2. Clean them the same way as the personality voices: trim the silence,
+   level them to match (about -18 LUFS), save as 24 kHz mono 80 kbps MP3.
+   Your downloads stay untouched in voice-sources/female and /male.
+3. Archive the old Sep 2026 clips (not deleted), then put the new ones in
+   docs/voices/female and docs/voices/male.
+4. Bump the version; you run save-and-sync and test Female and Male on
+   the phone (Settings › Voice › Test voice).
+5. Update the App Bible: Sound & Voice (Female and Male = "ElevenLabs,
+   Dec 2026"), Decisions Log (why they were replaced), Accounts & Renewals
+   (what the ElevenLabs plan covers).
+6. Tick off the licence check card on the App Hub.
+
+======================================================================
+RECORD OF WHERE THEY CAME FROM (fill in on the day)
+======================================================================
+Made by:               Pete, in ElevenLabs
+Date:                  11 Dec 2026
+Plan:                  ElevenLabs Starter (paid, commercial licence)
+Proof:                 ElevenLabs invoice in petejackson141 Drive ›
+                       apps › ElevenLabs billing documents
+Model and settings:    ______________________________
+Voice names:           IS - Female, IS - Male (Voice Design)
+Voice descriptions:    as above (calm, neutral version, rewritten 11 Dec 2026
+                       12:22 because the first ones were too excitable)
+Original downloads:    ~/interval-timer/voice-sources/female and /male
+Cleaned copies:        ~/interval-timer/docs/voices/female and /male
