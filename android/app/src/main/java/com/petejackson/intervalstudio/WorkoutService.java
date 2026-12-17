@@ -249,9 +249,11 @@ public class WorkoutService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    /** A square in the section's colour with its name and what's next. Redrawn only when the section changes. */
+    /** A square in the section's colour with its name. Redrawn only when the section changes. */
     private Bitmap artwork(State s, int color) {
-        String key = s.label + "|" + s.color + "|" + s.next;
+        // No countdown or "Next" text here: this is a picture drawn once per section, so anything
+        // that changes would go stale. Live times are in the title and progress bar.
+        String key = s.label + "|" + s.color;
         if (art != null && key.equals(artKey)) return art;
         int size = 512;
         Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -263,12 +265,6 @@ public class WorkoutService extends Service {
         p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         fitText(p, s.label, 100f, size - 64);
         c.drawText(s.label, size / 2f, size * 0.50f, p);
-        if (!s.next.isEmpty()) {
-            p.setTypeface(Typeface.DEFAULT);
-            p.setAlpha(225);
-            fitText(p, s.next, 40f, size - 64);
-            c.drawText(s.next, size / 2f, size * 0.64f, p);
-        }
         artKey = key;
         art = b;
         return b;
