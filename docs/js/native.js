@@ -55,6 +55,10 @@
   function update(state) {
     if (!ok && !ios) return;
     active = true;
+    if (ios) {
+      // iPhone: "Keep my music playing" means no lock-screen card (see WorkoutPlugin.swift)
+      state = Object.assign({}, state, { keepMusic: !!(IT.store && IT.store.settings().keepMusic) });
+    }
     call('update', state);
   }
 

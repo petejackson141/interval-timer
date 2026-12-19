@@ -126,7 +126,12 @@
         setSlider('namesVolume', 'names', 'Volume') +
       '</section>' +
 
-      ((IT.native && IT.native.available)
+      ((IT.native && IT.native.ios)
+        ? '<section class="setsec"><h3>Music and lock screen</h3>' +
+            setSwitch('keepMusic', 'Keep my music playing', 'Music from other apps keeps playing under the beeps and voice, but iPhone then shows no workout card on the lock screen.') +
+            '<p class="setdesc">Off (recommended): the lock screen shows the workout card with pause, previous and next, and music from other apps pauses while a workout runs. The beeps and voice always work, even with the silent switch on or the screen locked.</p>' +
+          '</section>'
+        : (IT.native && IT.native.available)
         ? '<section class="setsec"><h3>Music</h3>' +
             '<p class="setdesc">Music from other apps keeps playing under the beeps and voice.</p>' +
           '</section>'
@@ -296,7 +301,7 @@
             '<p class="setdesc">“Keep screen on” (in Settings → Screen) stops the phone locking mid-workout. With it off, the workout and its sounds carry on with the screen locked.</p>'
           )
         : helpSection('Music and the screen',
-            '<p class="setdesc">“Keep music playing” (in Settings → Music) lets the beeps and voice mix in over music from another app. Turning it off plays sound through the silent switch instead, but pauses your music. “Keep screen on” (in Settings → Screen) stops the phone locking mid-workout.</p>'
+            '<p class="setdesc">“Keep music playing” (in Settings → Music) lets the beeps and voice mix in over music from another app. Turning it off plays sound through the silent switch instead, but pauses your music. On iPhone the switch is “Keep my music playing”: off shows the workout card on the lock screen but pauses other apps’ music. “Keep screen on” (in Settings → Screen) stops the phone locking mid-workout.</p>'
           )) +
 
       helpSection('Backing up your library',

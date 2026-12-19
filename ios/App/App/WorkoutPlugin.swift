@@ -35,6 +35,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         CAPPluginMethod(name: "playClip", returnType: CAPPluginReturnPromise)
     ]
 
+    private var keepMusic = false                 // Settings: keep other apps' music playing (then there is no lock-screen card)
     private var active = false                    // a workout is running or paused
     private var keepAlive: AVAudioPlayer?         // silent loop that keeps the app alive when locked
     private var tickTimer: DispatchSourceTimer?   // the 4-times-a-second heartbeat to the web app
@@ -73,10 +74,14 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         }
     }
 
-    /// Play through the silent switch and mix with other apps' music.
+    /// Play through the silent switch. Outside a workout we always mix, so merely testing a
+    /// voice in Settings never stops the user's music. During a workout it depends on the
+    /// "keep my music playing" setting: iOS only shows the lock-screen card for an app whose
+    /// sound does NOT mix with other apps, so the card and music-underneath exclude each other.
     private func ensureSession() {
         let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .default, options: [])   // TEST: not mixing, to see if the lock-screen card appears
+        let mix = keepMusic || !active
+        try? s.setCategory(.playback, mode: .default, options: mix ? [.mixWithOthers] : [])
         try? s.setActive(true)
     }
 
@@ -85,6 +90,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     /// Called about once a second while a workout is running or paused.
     @objc func update(_ call: CAPPluginCall) {
         let running = call.getBool("running") ?? true
+        let keep = call.getBool("keepMusic") ?? false
         let label = call.getString("label") ?? ""
         let workout = call.getString("workout") ?? ""
         let remaining = call.getString("remaining") ?? ""
@@ -96,9 +102,15 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         let posSeconds = (call.getDouble("posMs") ?? 0) / 1000
         DispatchQueue.main.async {
             self.active = true
+            self.keepMusic = keep
             self.ensureSession()
             self.startKeepAlive()
             if running { self.startTicks() } else { self.stopTicks() }
+            if keep {
+                self.hideCard()       // music-underneath mode: no card (iOS wouldn't show it anyway)
+                call.resolve()
+                return
+            }
             self.setupButtons()
             self.showCard(title: label + "  " + remaining,
                           artist: detail.isEmpty ? workout : detail,
@@ -116,6 +128,10 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
             self.keepAlive?.stop()
             self.keepAlive = nil
             self.hideCard()
+            // Let other apps' music carry on or resume, and go back to the polite mixing mode.
+            let s = AVAudioSession.sharedInstance()
+            try? s.setActive(false, options: .notifyOthersOnDeactivation)
+            try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             call.resolve()
         }
     }
