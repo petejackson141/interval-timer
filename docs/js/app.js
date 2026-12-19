@@ -448,7 +448,8 @@
       '<p class="note">Workouts with the same ID are replaced; everything else is kept.</p>' +
       (canFile
         ? '<button class="btn wide" data-act="pick-import">Choose a file</button>' +
-          '<input id="bk-file" type="file" accept="application/json,text/plain,.json,.txt" hidden>' +
+          // iPhone app: no file-type filter, because iOS greys out a saved backup it doesn't recognise as JSON or text
+          '<input id="bk-file" type="file"' + ((IT.native && IT.native.ios) ? '' : ' accept="application/json,text/plain,.json,.txt"') + ' hidden>' +
           '<p class="note">Pick a backup made with Export library, from Downloads, Drive or anywhere else on the phone.</p>'
         // Fallback only for a browser that can't open files: paste the text instead.
         : '<p class="note">Paste exported text below.</p>' +
