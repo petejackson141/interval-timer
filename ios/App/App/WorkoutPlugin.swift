@@ -4,6 +4,7 @@ import AVFoundation
 import AudioToolbox
 import MediaPlayer
 import UIKit
+import ActivityKit
 
 /// The iPhone counterpart of Android's WorkoutPlugin.java + WorkoutService.java.
 ///
@@ -23,6 +24,11 @@ import UIKit
 ///                 screen and in Control Center: the section and countdown as the title, a picture
 ///                 in the section's colour, a progress bar, and previous / pause / next buttons.
 ///                 Pressing a button sends "prev", "toggle", "next" ... to the web app.
+///   Live Activity When "Keep my music playing" is ON the Now Playing card can't show (see ensureSession),
+///                 so update() shows a Live Activity instead: a lock-screen card (and Dynamic Island) with
+///                 the section name, its colour and a countdown that iOS itself keeps counting down.
+///                 We only send iOS a new state when something CHANGES (new section, pause, resume),
+///                 not every second. Needs iOS 16.2+; on older iPhones nothing is shown.
 ///   vibrate()     Settings > Vibrate. iPhones can't play custom buzz lengths to an app, so every
 ///                 "on" part of the pattern becomes one standard iPhone buzz.
 ///   shareFile()   Settings > Export library: iOS's share sheet (it includes "Save to Files").
@@ -51,6 +57,12 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     private var artwork: MPMediaItemArtwork?      // the coloured picture on the card
     private var artworkKey = ""                   // which section/colour that picture was drawn for
     private var buttonsReady = false              // lock-screen buttons connected yet?
+    private var liveActivity: Any?                // the running Live Activity (typed Any because it needs iOS 16.2)
+    private var liveLabel = ""                    // what we last sent to the Live Activity, to spot changes
+    private var liveRunning = true
+    private var liveNext = ""
+    private var liveEnd = Date.distantPast
+    private var liveSecondsLeft = -1
 
     // MARK: - Setup
 
@@ -114,10 +126,13 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
             self.startKeepAlive()
             if running { self.startTicks() } else { self.stopTicks() }
             if keep {
-                self.hideCard()       // music-underneath mode: no card (iOS wouldn't show it anyway)
+                self.hideCard()       // music-underneath mode: no Now Playing card (iOS wouldn't show it anyway)
+                self.showLiveActivity(workout: workout, label: label, colorHex: color, running: running,
+                                      secondsLeft: max(0, segSeconds - posSeconds), next: next)
                 call.resolve()
                 return
             }
+            self.endLiveActivity()    // normal mode: the Now Playing card is shown, so no Live Activity
             self.setupButtons()
             self.showCard(title: label + "  " + remaining,
                           artist: detail.isEmpty ? workout : detail,
@@ -135,12 +150,72 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
             self.keepAlive?.stop()
             self.keepAlive = nil
             self.hideCard()
+            self.endLiveActivity()
             // Let other apps' music carry on or resume, and go back to the polite mixing mode.
             let s = AVAudioSession.sharedInstance()
             try? s.setActive(false, options: .notifyOthersOnDeactivation)
             try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             call.resolve()
         }
+    }
+
+    // MARK: - Live Activity (lock-screen card that works alongside other apps' music)
+
+    /// Start the Live Activity, or update it if it is already showing.
+    /// Called every second from update(), so the first job is to do NOTHING unless something changed:
+    /// iOS limits how often an app may update a Live Activity, and the countdown doesn't need
+    /// updates anyway because the card counts down by itself towards `endDate`.
+    private func showLiveActivity(workout: String, label: String, colorHex: String,
+                                  running: Bool, secondsLeft: Double, next: String) {
+        guard #available(iOS 16.2, *), ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+
+        let end = Date().addingTimeInterval(secondsLeft)
+        let state = IntervalActivityAttributes.ContentState(
+            label: label, colorHex: colorHex, running: running, endDate: end,
+            secondsLeft: Int(secondsLeft.rounded()), next: next)
+
+        if let activity = liveActivity as? Activity<IntervalActivityAttributes> {
+            // Which things count as "changed"? A new section, pause/resume, a new "next" line, or
+            // (while running) the end time moving by more than 1.5 s, e.g. after skip or +10 s.
+            let changed = label != liveLabel || running != liveRunning || next != liveNext
+                || (running && abs(end.timeIntervalSince(liveEnd)) > 1.5)
+                || (!running && Int(secondsLeft.rounded()) != liveSecondsLeft)
+            guard changed else { return }
+            remember(label: label, running: running, next: next, end: end, secondsLeft: secondsLeft)
+            Task { await activity.update(ActivityContent(state: state, staleDate: nil)) }
+        } else {
+            // Not showing yet. First clear any card left behind by an earlier run of the app.
+            for old in Activity<IntervalActivityAttributes>.activities {
+                Task { await old.end(nil, dismissalPolicy: .immediate) }
+            }
+            do {
+                liveActivity = try Activity.request(
+                    attributes: IntervalActivityAttributes(workoutName: workout),
+                    content: ActivityContent(state: state, staleDate: nil),
+                    pushType: nil)
+                remember(label: label, running: running, next: next, end: end, secondsLeft: secondsLeft)
+            } catch {
+                // Most likely the user turned Live Activities off for the app in iPhone Settings. Not an error for us.
+                liveActivity = nil
+            }
+        }
+    }
+
+    private func remember(label: String, running: Bool, next: String, end: Date, secondsLeft: Double) {
+        liveLabel = label; liveRunning = running; liveNext = next
+        liveEnd = end; liveSecondsLeft = Int(secondsLeft.rounded())
+    }
+
+    /// Remove the Live Activity (workout over, or the user switched "Keep my music playing" off).
+    private func endLiveActivity() {
+        guard #available(iOS 16.2, *) else { return }
+        if liveActivity != nil || !Activity<IntervalActivityAttributes>.activities.isEmpty {
+            for a in Activity<IntervalActivityAttributes>.activities {
+                Task { await a.end(nil, dismissalPolicy: .immediate) }
+            }
+        }
+        liveActivity = nil
+        liveLabel = ""
     }
 
     /// notes = [{ freq, start, dur, gain }, ...]: a short beep or a few beeps in a row.
