@@ -32,7 +32,8 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playTones", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "playClip", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "playClip", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "loadClip", returnType: CAPPluginReturnPromise)
     ]
 
     private var keepMusic = false                 // Settings: keep other apps' music playing (then there is no lock-screen card)
@@ -41,6 +42,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     private var tickTimer: DispatchSourceTimer?   // the 4-times-a-second heartbeat to the web app
     private var playing = Set<AVAudioPlayer>()    // sounds currently playing (kept so they aren't cut off)
     private var clipCache: [String: Data] = [:]   // voice clips already read from the app bundle
+    private var userClips: [String: Data] = [:]   // "My voice" recordings the web app has handed over (ready-to-play WAV)
     private var artwork: MPMediaItemArtwork?      // the coloured picture on the card
     private var artworkKey = ""                   // which section/colour that picture was drawn for
     private var buttonsReady = false              // lock-screen buttons connected yet?
@@ -155,13 +157,33 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     }
 
     /// path = "voices/drill/n3" (no ".mp3"), volume = 0...1.
+    /// path = "mine/n3" plays one of the user's own recordings (see loadClip).
     @objc func playClip(_ call: CAPPluginCall) {
         guard let path = call.getString("path") else { call.reject("No clip given"); return }
         let volume = Float(max(0.0, min(1.0, call.getDouble("volume") ?? 1.0)))
         DispatchQueue.main.async {
             self.ensureSession()
+            if path.hasPrefix("mine/") {
+                guard let data = self.userClips[String(path.dropFirst(5))] else { call.reject("Recording not loaded: \(path)"); return }
+                self.play(data: data, hint: AVFileType.wav.rawValue, volume: volume)
+                call.resolve()
+                return
+            }
             guard let data = self.clip(path) else { call.reject("Clip not found: \(path)"); return }
             self.play(data: data, hint: AVFileType.mp3.rawValue, volume: volume)
+            call.resolve()
+        }
+    }
+
+    /// Hands over one of the user's "My voice" recordings, already trimmed and levelled by the
+    /// web app and packed as a WAV file (sent as base64 text). Kept here so playClip can play it
+    /// with the screen locked, which the web app's own audio can't do.
+    @objc func loadClip(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"),
+              let text = call.getString("wav"),
+              let data = Data(base64Encoded: text) else { call.reject("Bad recording"); return }
+        DispatchQueue.main.async {
+            self.userClips[key] = data
             call.resolve()
         }
     }

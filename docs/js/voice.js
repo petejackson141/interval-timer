@@ -48,6 +48,7 @@
   function load() {
     return tx('readonly', function (st) { return st.getAll(); }).then(function (rows) {
       (rows || []).forEach(function (r) { clips[r.key] = r; });
+      Object.keys(clips).forEach(sendToIos); // iPhone app: give iOS the recordings now, so they play when locked
     }).catch(function () { /* no saved voice */ });
   }
 
@@ -67,7 +68,46 @@
   }
   function prepare() {
     Object.keys(clips).forEach(decode);
+    Object.keys(clips).forEach(sendToIos);
     prepareBuiltin(builtinKind(active()));
+  }
+
+  // ----- iPhone app: "My voice" played by iOS itself -----
+  // The web app's own audio stops when the phone locks, so on iPhone each recording is
+  // trimmed and levelled here, packed as a small WAV file and handed to the native plugin
+  // (WorkoutPlugin.swift), which plays it. nativeHave[key] remembers which version iOS holds.
+  var nativeHave = {};
+  function toBase64(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return g.btoa(s);
+  }
+  // 16-bit mono WAV of the trimmed part of the recording, with the levelling (norm) already
+  // applied and clipped at full scale, so iOS only needs to apply the volume (0 to 1).
+  function bakeWav(buf, c) {
+    var sr = buf.sampleRate, d = buf.getChannelData(0);
+    var from = Math.max(0, Math.floor(c.start * sr));
+    var to = Math.min(d.length, Math.ceil((c.start + c.dur) * sr));
+    var n = Math.max(0, to - from);
+    var out = new Uint8Array(44 + n * 2), v = new DataView(out.buffer);
+    function str(o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); }
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (var i = 0; i < n; i++) {
+      var x = Math.max(-1, Math.min(1, d[from + i] * c.norm));
+      v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+    }
+    return out;
+  }
+  function sendToIos(key) {
+    var c = clips[key];
+    if (!(IT.native && IT.native.ios) || !c || nativeHave[key] === c.updated) return Promise.resolve();
+    return decode(key).then(function (b) {
+      if (!b) return;
+      return IT.native.loadClip(key, toBase64(bakeWav(b, c))).then(function () { nativeHave[key] = c.updated; });
+    }).catch(function () { /* the web audio path still works while the app is open */ });
   }
 
   function playBuffer(buf, c, volume) {
@@ -85,6 +125,11 @@
   // Returns true if there is a recording for this phrase (it then plays).
   function play(key, volume) {
     var c = clips[key];
+    if (c && IT.native && IT.native.ios && nativeHave[key] === c.updated) {
+      IT.native.playClip('mine/' + key, Math.min(1, volume)).catch(function () { delete nativeHave[key]; });
+      return true;
+    }
+    if (c && IT.native && IT.native.ios) sendToIos(key); // not handed over yet: use web audio this time
     if (!c || !A.context()) return false;
     if (bufs[key]) playBuffer(bufs[key], c, volume);
     else decode(key).then(function (b) { playBuffer(b, c, volume); });
@@ -184,7 +229,7 @@
     return { have: have, total: PHRASES.length };
   }
   function clearAll() {
-    clips = {}; bufs = {};
+    clips = {}; bufs = {}; nativeHave = {};
     return tx('readwrite', function (st) { return st.clear(); }).catch(function () {});
   }
 
@@ -296,6 +341,7 @@
     clips[key] = rec;
     bufs[key] = t.buf;
     R.temp = null;
+    sendToIos(key);
     tx('readwrite', function (st) { return st.put(rec); }).catch(function () {
       ui.toast('Couldn’t save the recording. It will work until you close the app.');
     });

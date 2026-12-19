@@ -104,5 +104,13 @@
     catch (e) { return Promise.reject(e); }
   }
 
-  IT.native = { available: ok, ios: ios, playTones: playTones, playClip: playClip, update: update, stop: stop, exitApp: exitApp, vibrate: vibrate, saveFile: saveFile, shareFile: shareFile };
+  // iPhone only: hand over one "My voice" recording (a WAV file as base64) so iOS can play it
+  // itself later, with the screen locked. Play it afterwards with playClip('mine/<key>', volume).
+  function loadClip(key, wavBase64) {
+    if (!ios) return Promise.reject(new Error('Not in the iPhone app'));
+    try { return Promise.resolve(C.nativePromise(NAME, 'loadClip', { key: key, wav: wavBase64 })); }
+    catch (e) { return Promise.reject(e); }
+  }
+
+  IT.native = { available: ok, ios: ios, playTones: playTones, playClip: playClip, loadClip: loadClip, update: update, stop: stop, exitApp: exitApp, vibrate: vibrate, saveFile: saveFile, shareFile: shareFile };
 })(self);
