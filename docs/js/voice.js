@@ -143,6 +143,7 @@
     return pr;
   }
   function prepareBuiltin(kind) {
+    if (IT.native && IT.native.ios) return; // iPhone app: iOS plays the clips itself, nothing to preload
     builtin.failed = false; // try again on every start
     PHRASES.forEach(function (p) { loadBuiltin(kind, p.key); });
   }
@@ -160,6 +161,12 @@
   // True if the clip is playing or will play as soon as it has loaded. If it can't
   // be loaded at all, onFail runs (the caller then falls back to phone speech).
   function playBuiltin(kind, key, volume, onFail) {
+    // iPhone app: iOS plays the clip itself (ignores the silent switch, mixes with music,
+    // works with the screen locked). If that fails, the phone's own speech fills in.
+    if (IT.native && IT.native.ios) {
+      IT.native.playClip('voices/' + kind + '/' + key, volume).catch(function () { if (onFail) onFail(); });
+      return true;
+    }
     if (!A.context()) return false;
     var b = builtin.bufs[kind + '/' + key];
     if (b) { playPlain(b, volume); return true; }

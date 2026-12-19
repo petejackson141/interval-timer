@@ -1,0 +1,224 @@
+import Foundation
+import Capacitor
+import AVFoundation
+
+/// The iPhone counterpart of Android's WorkoutPlugin.java + WorkoutService.java.
+///
+/// The web app (docs/js/native.js) talks to it under the name "WorkoutNotification",
+/// the same name the Android plugin uses, so the web code barely differs between phones.
+///
+/// Stage 1 (this file today): SOUND and KEEP-ALIVE.
+///   update()      a workout is running or paused. Starts a silent looping sound so iOS keeps
+///                 the app alive with the screen locked, and (while running) sends a "tick"
+///                 to the web app 4 times a second, like Android does, so its timer and cues
+///                 keep firing.
+///   stop()        the workout is over: stop the silent loop and the ticks.
+///   playTones()   beeps, made here as audio and played by iOS itself. iOS plays this even
+///                 with the silent switch on, mixes with music, and works with the screen locked.
+///   playClip()    one of the app's voice clips (voices/<voice>/<name>.mp3), same idea.
+/// Later stages add: the lock-screen card, vibrate, and the backup share sheet.
+@objc(WorkoutPlugin)
+public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
+
+    public let identifier = "WorkoutPlugin"
+    public let jsName = "WorkoutNotification"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playTones", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playClip", returnType: CAPPluginReturnPromise)
+    ]
+
+    private var active = false                    // a workout is running or paused
+    private var keepAlive: AVAudioPlayer?         // silent loop that keeps the app alive when locked
+    private var tickTimer: DispatchSourceTimer?   // the 4-times-a-second heartbeat to the web app
+    private var playing = Set<AVAudioPlayer>()    // sounds currently playing (kept so they aren't cut off)
+    private var clipCache: [String: Data] = [:]   // voice clips already read from the app bundle
+
+    // MARK: - Setup
+
+    public override func load() {
+        // If a call, Siri or an alarm interrupts our sound, start again when it ends.
+        NotificationCenter.default.addObserver(self, selector: #selector(audioInterrupted(_:)),
+                                               name: AVAudioSession.interruptionNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(audioServicesReset),
+                                               name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+    }
+
+    @objc private func audioInterrupted(_ note: Notification) {
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+        DispatchQueue.main.async {
+            guard self.active else { return }
+            self.ensureSession()
+            self.keepAlive?.play()
+        }
+    }
+
+    @objc private func audioServicesReset() {
+        DispatchQueue.main.async {
+            guard self.active else { return }
+            self.keepAlive = nil
+            self.ensureSession()
+            self.startKeepAlive()
+        }
+    }
+
+    /// Play through the silent switch and mix with other apps' music.
+    private func ensureSession() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? s.setActive(true)
+    }
+
+    // MARK: - Methods the web app calls
+
+    /// Called about once a second while a workout is running or paused.
+    @objc func update(_ call: CAPPluginCall) {
+        let running = call.getBool("running") ?? true
+        DispatchQueue.main.async {
+            self.active = true
+            self.ensureSession()
+            self.startKeepAlive()
+            if running { self.startTicks() } else { self.stopTicks() }
+            call.resolve()
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.active = false
+            self.stopTicks()
+            self.keepAlive?.stop()
+            self.keepAlive = nil
+            call.resolve()
+        }
+    }
+
+    /// notes = [{ freq, start, dur, gain }, ...]: a short beep or a few beeps in a row.
+    /// start and dur are in seconds, as in the web code's tone().
+    @objc func playTones(_ call: CAPPluginCall) {
+        let raw = (call.getArray("notes") ?? []).compactMap { $0 as? [String: Any] }
+        var notes: [(f: Double, start: Double, dur: Double, gain: Double)] = []
+        for d in raw {
+            guard let f = (d["freq"] as? NSNumber)?.doubleValue,
+                  let dur = (d["dur"] as? NSNumber)?.doubleValue else { continue }
+            notes.append((f, (d["start"] as? NSNumber)?.doubleValue ?? 0, dur, (d["gain"] as? NSNumber)?.doubleValue ?? 0.2))
+        }
+        guard !notes.isEmpty else { call.resolve(); return }
+        DispatchQueue.main.async {
+            self.ensureSession()
+            self.play(data: self.synthesize(notes), hint: AVFileType.wav.rawValue, volume: 1.0)
+            call.resolve()
+        }
+    }
+
+    /// path = "voices/drill/n3" (no ".mp3"), volume = 0...1.
+    @objc func playClip(_ call: CAPPluginCall) {
+        guard let path = call.getString("path") else { call.reject("No clip given"); return }
+        let volume = Float(max(0.0, min(1.0, call.getDouble("volume") ?? 1.0)))
+        DispatchQueue.main.async {
+            self.ensureSession()
+            guard let data = self.clip(path) else { call.reject("Clip not found: \(path)"); return }
+            self.play(data: data, hint: AVFileType.mp3.rawValue, volume: volume)
+            call.resolve()
+        }
+    }
+
+    // MARK: - Keep-alive and heartbeat
+
+    /// A one-second silent sound on endless repeat. iOS lets an app that is playing
+    /// sound carry on running when the screen locks (Info.plist has the "audio" mode).
+    private func startKeepAlive() {
+        if keepAlive?.isPlaying == true { return }
+        let silence = [Int16](repeating: 0, count: 8000)
+        guard let p = try? AVAudioPlayer(data: wav(silence, rate: 8000), fileTypeHint: AVFileType.wav.rawValue) else { return }
+        p.numberOfLoops = -1
+        p.prepareToPlay()
+        p.play()
+        keepAlive = p
+    }
+
+    /// Tells the web app "tick" 4 times a second so its timer and cues keep going.
+    private func startTicks() {
+        if tickTimer != nil { return }
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now() + 0.25, repeating: 0.25)
+        t.setEventHandler { [weak self] in
+            self?.notifyListeners("action", data: ["action": "tick"])
+        }
+        t.resume()
+        tickTimer = t
+    }
+
+    private func stopTicks() {
+        tickTimer?.cancel()
+        tickTimer = nil
+    }
+
+    // MARK: - Playing sounds
+
+    private func play(data: Data, hint: String, volume: Float) {
+        guard let p = try? AVAudioPlayer(data: data, fileTypeHint: hint) else { return }
+        p.delegate = self
+        p.volume = volume
+        p.prepareToPlay()
+        p.play()
+        playing.insert(p)
+    }
+
+    public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        playing.remove(player)
+    }
+
+    /// Reads a voice clip from the app bundle (the web files are copied into "public").
+    private func clip(_ path: String) -> Data? {
+        if let cached = clipCache[path] { return cached }
+        let name = (path as NSString).lastPathComponent
+        let folder = (path as NSString).deletingLastPathComponent
+        guard let url = Bundle.main.url(forResource: name, withExtension: "mp3", subdirectory: "public/" + folder),
+              let data = try? Data(contentsOf: url) else { return nil }
+        clipCache[path] = data
+        return data
+    }
+
+    // MARK: - Making beeps
+
+    /// Builds the beeps as a small WAV sound. Each note is a sine wave that fades in over
+    /// 15 ms and fades out smoothly (exponentially) to its end, the same shape as the web code.
+    private func synthesize(_ notes: [(f: Double, start: Double, dur: Double, gain: Double)]) -> Data {
+        let rate = 44100.0
+        let total = (notes.map { $0.start + $0.dur }.max() ?? 0) + 0.05
+        var mix = [Double](repeating: 0, count: Int(total * rate))
+        for n in notes {
+            let first = Int(n.start * rate)
+            let length = Int(n.dur * rate)
+            let peak = max(0.0005, n.gain)
+            let attack = 0.015
+            let decay = max(0.001, n.dur - attack)
+            for i in 0..<length where first + i < mix.count {
+                let t = Double(i) / rate
+                let envelope = t < attack
+                    ? 0.0001 * pow(peak / 0.0001, t / attack)
+                    : peak * pow(0.0001 / peak, (t - attack) / decay)
+                mix[first + i] += sin(2 * Double.pi * n.f * t) * envelope
+            }
+        }
+        let samples = mix.map { Int16(max(-1.0, min(1.0, $0)) * 32767) }
+        return wav(samples, rate: Int(rate))
+    }
+
+    /// Wraps 16-bit mono samples in a WAV header so AVAudioPlayer can play them.
+    private func wav(_ samples: [Int16], rate: Int) -> Data {
+        var d = Data()
+        func u32(_ v: Int) { var x = UInt32(v).littleEndian; d.append(Data(bytes: &x, count: 4)) }
+        func u16(_ v: Int) { var x = UInt16(v).littleEndian; d.append(Data(bytes: &x, count: 2)) }
+        let bytes = samples.count * 2
+        d.append("RIFF".data(using: .ascii)!); u32(36 + bytes)
+        d.append("WAVE".data(using: .ascii)!)
+        d.append("fmt ".data(using: .ascii)!); u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
+        d.append("data".data(using: .ascii)!); u32(bytes)
+        samples.forEach { var x = $0.littleEndian; d.append(Data(bytes: &x, count: 2)) }
+        return d
+    }
+}

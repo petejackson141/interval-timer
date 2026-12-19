@@ -150,7 +150,21 @@
     try { if ('speechSynthesis' in g) g.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
   }
 
+  // iPhone app: beeps are played by iOS itself (see WorkoutPlugin.swift) so they ignore the
+  // silent switch and keep working with the screen locked. The notes from one cue are
+  // collected and sent together, in a single call.
+  var queued = [];
+  function toneNative(freq, start, dur, gain) {
+    queued.push({ freq: freq, start: start, dur: dur, gain: gain });
+    if (queued.length > 1) return;
+    Promise.resolve().then(function () {
+      var notes = queued; queued = [];
+      IT.native.playTones(notes).catch(function () {});
+    });
+  }
+
   function tone(freq, start, dur, gain) {
+    if (IT.native && IT.native.ios) { toneNative(freq, start, dur, gain); return; }
     var c = ensureCtx();
     if (!c) return;
     var t = c.currentTime + start;
