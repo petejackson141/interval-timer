@@ -628,6 +628,12 @@
     } else fallback();
   });
   on('pick-import', function () {
+    if (IT.native && IT.native.ios) {   // iPhone app: iOS's own file picker (the web one showed no files)
+      IT.native.importFile().then(function (r) {
+        if (r && typeof r.text === 'string') runImport(r.text);
+      }, function () { ui.toast('Couldn’t read that file. Choose a backup made with Export library.'); });
+      return;
+    }
     var input = doc.getElementById('bk-file');
     if (input) input.click();
   });
