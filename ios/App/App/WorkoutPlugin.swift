@@ -1,6 +1,8 @@
 import Foundation
 import Capacitor
 import AVFoundation
+import MediaPlayer
+import UIKit
 
 /// The iPhone counterpart of Android's WorkoutPlugin.java + WorkoutService.java.
 ///
@@ -16,7 +18,11 @@ import AVFoundation
 ///   playTones()   beeps, made here as audio and played by iOS itself. iOS plays this even
 ///                 with the silent switch on, mixes with music, and works with the screen locked.
 ///   playClip()    one of the app's voice clips (voices/<voice>/<name>.mp3), same idea.
-/// Later stages add: the lock-screen card, vibrate, and the backup share sheet.
+///   the card      update() also fills iOS's "Now Playing" card, which is what shows on the lock
+///                 screen and in Control Center: the section and countdown as the title, a picture
+///                 in the section's colour, a progress bar, and previous / pause / next buttons.
+///                 Pressing a button sends "prev", "toggle", "next" ... to the web app.
+/// Later stages add: vibrate and the backup share sheet.
 @objc(WorkoutPlugin)
 public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
 
@@ -34,6 +40,9 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     private var tickTimer: DispatchSourceTimer?   // the 4-times-a-second heartbeat to the web app
     private var playing = Set<AVAudioPlayer>()    // sounds currently playing (kept so they aren't cut off)
     private var clipCache: [String: Data] = [:]   // voice clips already read from the app bundle
+    private var artwork: MPMediaItemArtwork?      // the coloured picture on the card
+    private var artworkKey = ""                   // which section/colour that picture was drawn for
+    private var buttonsReady = false              // lock-screen buttons connected yet?
 
     // MARK: - Setup
 
@@ -76,11 +85,26 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     /// Called about once a second while a workout is running or paused.
     @objc func update(_ call: CAPPluginCall) {
         let running = call.getBool("running") ?? true
+        let label = call.getString("label") ?? ""
+        let workout = call.getString("workout") ?? ""
+        let remaining = call.getString("remaining") ?? ""
+        let detail = call.getString("detail") ?? ""
+        let next = call.getString("next") ?? ""
+        let totalLeft = call.getString("totalLeft") ?? ""
+        let color = call.getString("color") ?? "#F0343F"
+        let segSeconds = (call.getDouble("segMs") ?? 0) / 1000
+        let posSeconds = (call.getDouble("posMs") ?? 0) / 1000
         DispatchQueue.main.async {
             self.active = true
             self.ensureSession()
             self.startKeepAlive()
             if running { self.startTicks() } else { self.stopTicks() }
+            self.setupButtons()
+            self.showCard(title: label + "  " + remaining,
+                          artist: detail.isEmpty ? workout : detail,
+                          album: [next, totalLeft].filter { !$0.isEmpty }.joined(separator: "  \u{00B7}  "),
+                          label: label, colorHex: color,
+                          running: running, duration: segSeconds, position: posSeconds)
             call.resolve()
         }
     }
@@ -91,6 +115,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
             self.stopTicks()
             self.keepAlive?.stop()
             self.keepAlive = nil
+            self.hideCard()
             call.resolve()
         }
     }
@@ -154,6 +179,100 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     private func stopTicks() {
         tickTimer?.cancel()
         tickTimer = nil
+    }
+
+    // MARK: - Lock-screen card
+
+    /// Connects the lock-screen / headphone / Control Center buttons. Done once.
+    private func setupButtons() {
+        if buttonsReady { return }
+        buttonsReady = true
+        UIApplication.shared.beginReceivingRemoteControlEvents()
+        let c = MPRemoteCommandCenter.shared()
+        func connect(_ command: MPRemoteCommand, _ action: String) {
+            command.isEnabled = true
+            command.addTarget { [weak self] _ in
+                DispatchQueue.main.async { self?.notifyListeners("action", data: ["action": action]) }
+                return .success
+            }
+        }
+        connect(c.playCommand, "play")
+        connect(c.pauseCommand, "pause")
+        connect(c.togglePlayPauseCommand, "toggle")
+        connect(c.nextTrackCommand, "next")
+        connect(c.previousTrackCommand, "prev")
+        // Buttons we don't use stay off, so they don't appear greyed out on the card.
+        c.skipForwardCommand.isEnabled = false
+        c.skipBackwardCommand.isEnabled = false
+        c.seekForwardCommand.isEnabled = false
+        c.seekBackwardCommand.isEnabled = false
+        c.changePlaybackPositionCommand.isEnabled = false
+    }
+
+    /// Fills iOS's "Now Playing" card. The progress bar and its running time are drawn and
+    /// moved by iOS itself from the position and playback rate, so they don't go stale.
+    private func showCard(title: String, artist: String, album: String, label: String, colorHex: String,
+                          running: Bool, duration: Double, position: Double) {
+        let key = label + colorHex
+        if key != artworkKey || artwork == nil {
+            artworkKey = key
+            let image = cardPicture(label: label, colorHex: colorHex)
+            artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: artist,
+            MPMediaItemPropertyAlbumTitle: album,
+            MPNowPlayingInfoPropertyPlaybackRate: running ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPMediaItemPropertyPlaybackDuration: max(duration, position + 0.1)
+        ]
+        if let a = artwork { info[MPMediaItemPropertyArtwork] = a }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = running ? .playing : .paused
+    }
+
+    private func hideCard() {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
+        let c = MPRemoteCommandCenter.shared()
+        [c.playCommand, c.pauseCommand, c.togglePlayPauseCommand, c.nextTrackCommand, c.previousTrackCommand]
+            .forEach { $0.removeTarget(nil) }
+        buttonsReady = false
+        artwork = nil
+        artworkKey = ""
+    }
+
+    /// The square picture on the card: the section's colour with its name in big white letters.
+    /// It only ever holds the section name, never a countdown, so it can't go out of date.
+    private func cardPicture(label: String, colorHex: String) -> UIImage {
+        let size = CGSize(width: 600, height: 600)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            color(from: colorHex).setFill()
+            UIRectFill(CGRect(origin: .zero, size: size))
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            let text = label as NSString
+            var font = 150.0
+            var attrs: [NSAttributedString.Key: Any] = [:]
+            // shrink the lettering until the name fits across the picture
+            repeat {
+                attrs = [.font: UIFont.systemFont(ofSize: CGFloat(font), weight: .heavy),
+                         .foregroundColor: UIColor.white, .paragraphStyle: style]
+                font -= 10
+            } while text.size(withAttributes: attrs).width > size.width - 60 && font > 40
+            let h = text.size(withAttributes: attrs).height
+            text.draw(in: CGRect(x: 30, y: (size.height - h) / 2, width: size.width - 60, height: h), withAttributes: attrs)
+        }
+    }
+
+    /// "#F0343F" -> a colour.
+    private func color(from hex: String) -> UIColor {
+        var h = hex.trimmingCharacters(in: .whitespaces)
+        if h.hasPrefix("#") { h.removeFirst() }
+        guard h.count == 6, let v = UInt32(h, radix: 16) else { return UIColor.systemRed }
+        return UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+                       blue: CGFloat(v & 0xFF) / 255, alpha: 1)
     }
 
     // MARK: - Playing sounds
