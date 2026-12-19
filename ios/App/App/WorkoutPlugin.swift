@@ -4,7 +4,6 @@ import AVFoundation
 import AudioToolbox
 import MediaPlayer
 import UIKit
-import UniformTypeIdentifiers
 
 /// The iPhone counterpart of Android's WorkoutPlugin.java + WorkoutService.java.
 ///
@@ -28,7 +27,7 @@ import UniformTypeIdentifiers
 ///                 "on" part of the pattern becomes one standard iPhone buzz.
 ///   shareFile()   Settings > Export library: iOS's share sheet (it includes "Save to Files").
 @objc(WorkoutPlugin)
-public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate, UIDocumentPickerDelegate {
+public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
 
     public let identifier = "WorkoutPlugin"
     public let jsName = "WorkoutNotification"
@@ -39,11 +38,9 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate, 
         CAPPluginMethod(name: "playClip", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "loadClip", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "vibrate", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "shareFile", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "importFile", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "shareFile", returnType: CAPPluginReturnPromise)
     ]
 
-    private var importCall: CAPPluginCall?        // the web app is waiting for the file the user picks
     private var keepMusic = false                 // Settings: keep other apps' music playing (then there is no lock-screen card)
     private var active = false                    // a workout is running or paused
     private var keepAlive: AVAudioPlayer?         // silent loop that keeps the app alive when locked
@@ -236,38 +233,6 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate, 
             sheet.completionWithItemsHandler = { _, completed, _, _ in call.resolve(["shared": completed]) }
             vc.present(sheet, animated: true)
         }
-    }
-
-    /// Opens iOS's own file picker (the same one the Files app uses) and gives the web app the
-    /// text of the file the user chooses: { text: "..." }, or { text: null } if they cancel.
-    /// Used by Settings > Import library, because the web page's file picker showed no files.
-    @objc func importFile(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
-            guard let vc = self.bridge?.viewController else { call.reject("No screen to show the picker on"); return }
-            self.importCall = call
-            // .data accepts any file; the web app checks that the contents are a valid export
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .plainText, .data], asCopy: true)
-            picker.delegate = self
-            picker.allowsMultipleSelection = false
-            vc.present(picker, animated: true)
-        }
-    }
-
-    public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        guard let call = importCall else { return }
-        importCall = nil
-        guard let url = urls.first else { call.resolve(["text": NSNull()]); return }
-        // asCopy gave us our own copy inside the app, so no special access is needed to read it
-        if let text = try? String(contentsOf: url, encoding: .utf8) {
-            call.resolve(["text": text])
-        } else {
-            call.reject("That file couldn't be read as text")
-        }
-    }
-
-    public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        importCall?.resolve(["text": NSNull()])
-        importCall = nil
     }
 
     // MARK: - Keep-alive and heartbeat
