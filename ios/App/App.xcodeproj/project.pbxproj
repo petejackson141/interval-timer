@@ -20,6 +20,8 @@
 		66D8A90830D6D25000055E0C /* IntervalLiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 66D8A8F630D6D25000055E0C /* IntervalLiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		66D8A91830D6D3B000055E0C /* IntervalActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D8A91730D6D3B000055E0C /* IntervalActivityAttributes.swift */; };
 		66D8A91930D6D3B000055E0C /* IntervalActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D8A91730D6D3B000055E0C /* IntervalActivityAttributes.swift */; };
+		66D8A91B30D6D85D00055E0C /* IntervalIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D8A91A30D6D85D00055E0C /* IntervalIntents.swift */; };
+		66D8A91C30D6D85D00055E0C /* IntervalIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D8A91A30D6D85D00055E0C /* IntervalIntents.swift */; };
 		7A2B3C4D5E6F708192A3B4C2 /* WorkoutPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F708192A3B4C1 /* WorkoutPlugin.swift */; };
 		7A2B3C4D5E6F708192A3B4C4 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F708192A3B4C3 /* MainViewController.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
@@ -63,6 +65,7 @@
 		66D8A8F830D6D25000055E0C /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		66D8A8FA30D6D25000055E0C /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		66D8A91730D6D3B000055E0C /* IntervalActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalActivityAttributes.swift; sourceTree = "<group>"; };
+		66D8A91A30D6D85D00055E0C /* IntervalIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalIntents.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F708192A3B4C1 /* WorkoutPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutPlugin.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F708192A3B4C3 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -107,6 +110,7 @@
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
+				66D8A91A30D6D85D00055E0C /* IntervalIntents.swift */,
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				66D8A8FC30D6D25000055E0C /* IntervalLiveActivity */,
@@ -269,6 +273,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				66D8A91C30D6D85D00055E0C /* IntervalIntents.swift in Sources */,
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				66D8A91830D6D3B000055E0C /* IntervalActivityAttributes.swift in Sources */,
@@ -281,6 +286,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				66D8A91B30D6D85D00055E0C /* IntervalIntents.swift in Sources */,
 				66D8A91930D6D3B000055E0C /* IntervalActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

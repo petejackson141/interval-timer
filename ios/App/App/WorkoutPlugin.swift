@@ -63,10 +63,16 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     private var liveNext = ""
     private var liveEnd = Date.distantPast
     private var liveSecondsLeft = -1
+    private var liveChain: Task<Void, Never>?     // every Live Activity change waits for the one before it (keeps them in order)
 
     // MARK: - Setup
 
     public override func load() {
+        // A button on the Live Activity card was pressed (see IntervalIntents.swift): pass it on to the web app.
+        NotificationCenter.default.addObserver(forName: .intervalStudioAction, object: nil, queue: .main) { [weak self] note in
+            guard let action = note.userInfo?["action"] as? String else { return }
+            self?.notifyListeners("action", data: ["action": action])
+        }
         // If a call, Siri or an alarm interrupts our sound, start again when it ends.
         NotificationCenter.default.addObserver(self, selector: #selector(audioInterrupted(_:)),
                                                name: AVAudioSession.interruptionNotification, object: nil)
@@ -182,11 +188,11 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
                 || (!running && Int(secondsLeft.rounded()) != liveSecondsLeft)
             guard changed else { return }
             remember(label: label, running: running, next: next, end: end, secondsLeft: secondsLeft)
-            Task { await activity.update(ActivityContent(state: state, staleDate: nil)) }
+            enqueueLive { await activity.update(ActivityContent(state: state, staleDate: nil)) }
         } else {
             // Not showing yet. First clear any card left behind by an earlier run of the app.
             for old in Activity<IntervalActivityAttributes>.activities {
-                Task { await old.end(nil, dismissalPolicy: .immediate) }
+                enqueueLive { await old.end(nil, dismissalPolicy: .immediate) }
             }
             do {
                 liveActivity = try Activity.request(
@@ -201,6 +207,18 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         }
     }
 
+    /// Run one Live Activity change (update or end) AFTER the previous one has finished.
+    /// Why: each change is an async job. Started separately, two jobs sent a moment apart (e.g. at a
+    /// section change) can finish in the wrong order, leaving the OLD section on the card, which looked
+    /// like "stuck at 0:00". Chaining them guarantees the order we sent them in.
+    private func enqueueLive(_ work: @escaping () async -> Void) {
+        let previous = liveChain
+        liveChain = Task {
+            await previous?.value
+            await work()
+        }
+    }
+
     private func remember(label: String, running: Bool, next: String, end: Date, secondsLeft: Double) {
         liveLabel = label; liveRunning = running; liveNext = next
         liveEnd = end; liveSecondsLeft = Int(secondsLeft.rounded())
@@ -211,7 +229,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         guard #available(iOS 16.2, *) else { return }
         if liveActivity != nil || !Activity<IntervalActivityAttributes>.activities.isEmpty {
             for a in Activity<IntervalActivityAttributes>.activities {
-                Task { await a.end(nil, dismissalPolicy: .immediate) }
+                enqueueLive { await a.end(nil, dismissalPolicy: .immediate) }
             }
         }
         liveActivity = nil

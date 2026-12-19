@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import WidgetKit
 import SwiftUI
 
@@ -28,6 +29,7 @@ struct IntervalLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if !context.state.next.isEmpty { Text(context.state.next).font(.footnote).foregroundStyle(.secondary) }
+                    ControlButtons(running: context.state.running)
                 }
             } compactLeading: {
                 // 3) Compact (the small pill): section on the left, time on the right.
@@ -48,20 +50,48 @@ struct LockScreenCard: View {
     let workoutName: String
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(state.label).font(.system(size: 34, weight: .heavy))
-                if !state.next.isEmpty { Text(state.next).font(.subheadline).opacity(0.85) }
-                if !workoutName.isEmpty { Text(workoutName).font(.caption).opacity(0.7) }
+        VStack(spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state.label).font(.system(size: 34, weight: .heavy))
+                    if !state.next.isEmpty { Text(state.next).font(.subheadline).opacity(0.85) }
+                    if !workoutName.isEmpty { Text(workoutName).font(.caption).opacity(0.7) }
+                }
+                Spacer()
+                CountdownText(state: state)
+                    .font(.system(size: 52, weight: .heavy))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
             }
-            Spacer()
-            CountdownText(state: state)
-                .font(.system(size: 52, weight: .heavy))
-                .monospacedDigit()
-                .multilineTextAlignment(.trailing)
+            ControlButtons(running: state.running)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 20).padding(.vertical, 14)
+    }
+}
+
+/// The three buttons: previous, pause/play, next.
+/// Button(intent:) is how a Live Activity can be pressed: iOS runs the intent (IntervalIntents.swift)
+/// inside the app, which tells the web app. The icon shows what a press will DO: pause while running,
+/// play while paused.
+struct ControlButtons: View {
+    let running: Bool
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Button(intent: PrevSectionIntent()) { icon("backward.fill") }
+            Button(intent: TogglePauseIntent()) { icon(running ? "pause.fill" : "play.fill") }
+            Button(intent: NextSectionIntent()) { icon("forward.fill") }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 18, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .background(Color.white.opacity(0.25), in: Capsule())
     }
 }
 
