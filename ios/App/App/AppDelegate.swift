@@ -12,7 +12,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // music from other apps instead of stopping it. Together with the "audio"
         // background mode in Info.plist, sound also keeps playing with the screen locked.
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])   // TEST: not mixing, to see if the lock-screen card appears
             try AVAudioSession.sharedInstance().setActive(true)
         } catch {
             print("Interval Studio: could not set up the audio session: \(error)")

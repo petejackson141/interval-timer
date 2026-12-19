@@ -76,7 +76,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     /// Play through the silent switch and mix with other apps' music.
     private func ensureSession() {
         let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? s.setCategory(.playback, mode: .default, options: [])   // TEST: not mixing, to see if the lock-screen card appears
         try? s.setActive(true)
     }
 
