@@ -322,7 +322,7 @@
   function openPrivacy() {
     ui.closeOverlay();
     g.fetch('privacy.html').then(function (r) {
-      if (!r.ok) throw new Error('missing');
+      if (!r.ok && r.status !== 0) throw new Error('missing');   // status 0 = a file bundled in the iPhone app
       return r.text();
     }).then(function (html) {
       var page = new g.DOMParser().parseFromString(html, 'text/html');

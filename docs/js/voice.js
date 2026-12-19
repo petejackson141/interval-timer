@@ -126,7 +126,8 @@
     if (builtin.bufs[id]) return Promise.resolve(builtin.bufs[id]);
     if (builtin.loading[id]) return builtin.loading[id];
     var pr = g.fetch('voices/' + id + '.mp3').then(function (r) {
-      if (!r.ok) throw new Error('missing');
+      // Files bundled inside the iPhone app answer with status 0 instead of 200, so 0 counts as OK.
+      if (!r.ok && r.status !== 0) throw new Error('missing');
       return r.arrayBuffer();
     }).then(decodeRaw).then(function (b) {
       builtin.bufs[id] = b;
