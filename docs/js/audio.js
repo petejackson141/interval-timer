@@ -20,7 +20,19 @@
   // the Android app the setting is ignored and mixing is always on.
   function mixing() {
     if (IT.native && IT.native.available) return true;
+    if (nativeIos()) return true;
     return IT.store.settings().mix;
+  }
+
+  // True only inside the iPhone app (Capacitor on iOS), not in Safari or on Android.
+  // There the sound setup is done by the app itself (ios/App/App/AppDelegate.swift:
+  // play through the silent switch and mix with other apps' music), so the web code
+  // must leave the audio session alone or it overrides that setup.
+  function nativeIos() {
+    try {
+      var C = g.Capacitor;
+      return !!(C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform && C.getPlatform() === 'ios');
+    } catch (e) { return false; }
   }
 
   // True only if the phone's browser actually implements the audio-session API
@@ -38,6 +50,10 @@
   // making the UI stutter and, worse, kept re-triggering that renegotiation,
   // which is the likely reason music got interrupted and never came back.
   function applySession() {
+    if (nativeIos()) {
+      try { if (silentEl) silentEl.pause(); } catch (e) { /* ignore */ }
+      return; // the iPhone app handles it natively
+    }
     try { if (sessionSupported()) g.navigator.audioSession.type = mixing() ? 'ambient' : 'playback'; } catch (e) { /* ignore */ }
     try {
       if (mixing()) {
