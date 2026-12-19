@@ -1,6 +1,7 @@
 import Foundation
 import Capacitor
 import AVFoundation
+import AudioToolbox
 import MediaPlayer
 import UIKit
 
@@ -22,7 +23,9 @@ import UIKit
 ///                 screen and in Control Center: the section and countdown as the title, a picture
 ///                 in the section's colour, a progress bar, and previous / pause / next buttons.
 ///                 Pressing a button sends "prev", "toggle", "next" ... to the web app.
-/// Later stages add: vibrate and the backup share sheet.
+///   vibrate()     Settings > Vibrate. iPhones can't play custom buzz lengths to an app, so every
+///                 "on" part of the pattern becomes one standard iPhone buzz.
+///   shareFile()   Settings > Export library: iOS's share sheet (it includes "Save to Files").
 @objc(WorkoutPlugin)
 public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
 
@@ -33,7 +36,9 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playTones", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playClip", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "loadClip", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "loadClip", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "vibrate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareFile", returnType: CAPPluginReturnPromise)
     ]
 
     private var keepMusic = false                 // Settings: keep other apps' music playing (then there is no lock-screen card)
@@ -185,6 +190,48 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         DispatchQueue.main.async {
             self.userClips[key] = data
             call.resolve()
+        }
+    }
+
+    // MARK: - Vibrate and backup sharing
+
+    /// pattern = [on, off, on, ...] in milliseconds (same as Android). iOS gives apps only one
+    /// fixed buzz (about 0.4 s), so we fire one at the start of every "on" part, at least
+    /// half a second apart so they don't run into each other.
+    @objc func vibrate(_ call: CAPPluginCall) {
+        let pattern = (call.getArray("pattern") ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+        var starts: [Double] = []
+        var t = 0.0
+        for (i, ms) in pattern.enumerated() {
+            if i % 2 == 0 { starts.append(max(t, (starts.last ?? -1) + 500)) }
+            t += ms
+        }
+        if starts.isEmpty { starts = [0] }
+        for s in starts {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s / 1000) {
+                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            }
+        }
+        call.resolve()
+    }
+
+    /// Writes the backup text to a temporary .json file and opens iOS's share sheet for it.
+    @objc func shareFile(_ call: CAPPluginCall) {
+        guard let text = call.getString("text") else { call.reject("Nothing to share"); return }
+        // keep the file name plain: letters, digits, dot, dash, underscore
+        let raw = call.getString("name") ?? "interval-studio-workouts.json"
+        let name = String(raw.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_" ? $0 : "_" })
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do { try text.write(to: url, atomically: true, encoding: .utf8) }
+        catch { call.reject("Could not make the file"); return }
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController else { call.reject("No screen to show the share sheet on"); return }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            // iPad needs a spot to point the sheet's pop-over at
+            sheet.popoverPresentationController?.sourceView = vc.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: vc.view.bounds.midX, y: vc.view.bounds.midY, width: 0, height: 0)
+            sheet.completionWithItemsHandler = { _, completed, _, _ in call.resolve(["shared": completed]) }
+            vc.present(sheet, animated: true)
         }
     }
 

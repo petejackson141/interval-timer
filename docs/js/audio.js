@@ -271,13 +271,14 @@
   }
 
   // Vibration. The Android app uses the phone's vibrator directly (works with the
-  // screen off); a browser uses navigator.vibrate where it exists. iPhones have
-  // neither, so the Vibrate choice is hidden there. Returns false if it can't buzz.
+  // screen off); the iPhone app asks iOS for its standard buzz (WorkoutPlugin.swift);
+  // a browser uses navigator.vibrate where it exists. Safari on iPhone has neither, so
+  // the Vibrate choice is hidden there. Returns false if it can't buzz.
   function canVibrate() {
-    return !!(IT.native && IT.native.available) || typeof g.navigator.vibrate === 'function';
+    return !!(IT.native && (IT.native.available || IT.native.ios)) || typeof g.navigator.vibrate === 'function';
   }
   function buzz(pattern) {
-    if (IT.native && IT.native.available) return IT.native.vibrate(pattern);
+    if (IT.native && (IT.native.available || IT.native.ios)) return IT.native.vibrate(pattern);
     try { if (typeof g.navigator.vibrate === 'function') return g.navigator.vibrate(pattern); } catch (e) { /* ignore */ }
     return false;
   }

@@ -83,13 +83,13 @@
   }
 
   function openSettings() {
-    // The Vibrate choice only appears where the phone can actually vibrate (not iPhone).
+    // The Vibrate choice only appears where the phone can actually vibrate (not Safari on iPhone).
     var vib = A.canVibrate() ? [['vibrate', 'Vibrate']] : [];
     ui.sheet(
       '<h2 class="sheet-title">Settings</h2>' +
       '<div class="vercard"><div><span class="vdate">Version ' + IT.VERSION + '</span><strong class="vrel">' + IT.RELEASE + '</strong></div>' +
         // The Android app is updated through the Play Store, so no button there.
-        ((IT.native && IT.native.available) ? '' : '<button class="btn ghost" data-act="check-update">Check for updates</button>') + '</div>' +
+        ((IT.native && (IT.native.available || IT.native.ios)) ? '' : '<button class="btn ghost" data-act="check-update">Check for updates</button>') + '</div>' +
 
       subscriptionSection() +
 
@@ -289,8 +289,8 @@
         '<p class="setdesc">In Settings you can choose:</p>' +
         '<ul class="help-list">' +
           '<li><b>Voice</b> — Female, Male, My voice (your own recordings), or a personality: Drill Sergeant, Hype Coach, Calm or Cheeky.</li>' +
-          '<li><b>Countdown</b> — 3 beeps, voice, vibrate (Android) or muted, for the last 3 seconds of every section.</li>' +
-          '<li><b>Halfway call</b> — voice, beep, vibrate (Android) or muted, halfway through a Work interval of 10 seconds or longer.</li>' +
+          '<li><b>Countdown</b> — 3 beeps, voice, vibrate (Android and iPhone) or muted, for the last 3 seconds of every section.</li>' +
+          '<li><b>Halfway call</b> — voice, beep, vibrate (Android and iPhone) or muted, halfway through a Work interval of 10 seconds or longer.</li>' +
           '<li><b>Section sounds</b> — a short tone and/or spoken names when a section starts.</li>' +
         '</ul>' +
         '<p class="setdesc">Each of these has its own volume slider. “My voice” walks you through recording each phrase; anything you skip uses the Female voice instead.</p>'
@@ -392,6 +392,16 @@
   // Inside the Android app: Android's own "Save as" screen and share sheet
   // (WorkoutPlugin.java). The browser download used by the web version does
   // nothing in the app, so it isn't offered there.
+  // Inside the iPhone app: iOS's share sheet (WorkoutPlugin.swift), which also has "Save to Files".
+  function openIosExport() {
+    ui.sheet(
+      '<h2 class="sheet-title">Export library</h2>' +
+      '<p class="note">Saves every workout as one file, so you can keep it somewhere safe or move it to another phone.</p>' +
+      '<button class="btn wide" data-act="n-share-export">Save or share…</button>' +
+      '<p class="note">Choose <b>Save to Files</b> to keep it on this iPhone or in iCloud Drive, or send it by AirDrop, Messages, email or any other app.</p>'
+    );
+  }
+
   function openNativeExport() {
     ui.sheet(
       '<h2 class="sheet-title">Export library</h2>' +
@@ -405,6 +415,7 @@
 
   function openExport() {
     if (IT.native && IT.native.available) { openNativeExport(); return; }
+    if (IT.native && IT.native.ios) { openIosExport(); return; }
     var share = canShareFiles();
     var ios = isIOS();
     var body;
@@ -651,7 +662,7 @@
     } catch (e) { done(); }
   }
   function checkUpdate(manual) {
-    if (IT.native && IT.native.available) return; // the Android app updates through the Play Store
+    if (IT.native && (IT.native.available || IT.native.ios)) return; // the apps update through their stores
     if (!manual && Date.now() - lastCheck < 60000) return;
     lastCheck = Date.now();
     if (g.navigator.onLine === false) { if (manual) ui.toast('You’re offline. Connect to check for updates.'); return; }
