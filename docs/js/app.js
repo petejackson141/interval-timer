@@ -42,7 +42,7 @@
         (pid ? navBtn('nav-edit', 'edit', 'Edit this workout', ' data-id="' + ui.esc(pid) + '"') : '') +
         navBtn('settings', 'sliders', 'Settings') +
       '</nav>' +
-      '<nav class="menu menu-foot">' + navBtn('help', 'help', 'How to use') + navBtn('privacy', 'list', 'Privacy policy') + '</nav>' +
+      '<nav class="menu menu-foot">' + navBtn('help', 'help', 'How to use') + navBtn('privacy', 'list', 'Privacy policy') + navBtn('terms', 'list', 'Terms of use') + '</nav>' +
       // Exit app only exists in the Android app (a browser tab can't close itself).
       (IT.native && IT.native.available
         ? '<nav class="menu menu-foot">' + navBtn('exit-app', 'exit', 'Exit app', ' class="danger"') + '</nav>'

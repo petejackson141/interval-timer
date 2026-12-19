@@ -4,5 +4,5 @@
 (function (g) {
   g.IT = g.IT || {};
   g.IT.RELEASE = 'v1.32';
-  g.IT.VERSION = '19.12.2026.1440';
+  g.IT.VERSION = '19.12.2026.1450';
 })(self);
