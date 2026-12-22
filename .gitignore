@@ -8,3 +8,18 @@ Claude outputs/
 
 # Mac system files
 .DS_Store
+
+# Android Studio personal settings - each computer makes its own (22.12.2026)
+android/.idea/
+
+# Apple signing files - must NEVER go on GitHub
+*.p8
+*.p12
+*.mobileprovision
+
+# iPhone app builds - made again for every release
+*.ipa
+*.xcarchive/
+
+# Files holding passwords or keys
+.env
