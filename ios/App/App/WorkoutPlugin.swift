@@ -29,6 +29,9 @@ import ActivityKit
 ///                 the section name, its colour and a countdown that iOS itself keeps counting down.
 ///                 We only send iOS a new state when something CHANGES (new section, pause, resume),
 ///                 not every second. Needs iOS 16.2+; on older iPhones nothing is shown.
+///                 iOS owns that card, so it stays on screen even after our app has gone. That is why
+///                 it is removed in four places: when the workout stops, when the app is closed, when
+///                 the app is opened again, and (if all else fails) it goes "stale" by itself.
 ///   vibrate()     Settings > Vibrate. iPhones can't play custom buzz lengths to an app, so every
 ///                 "on" part of the pattern becomes one standard iPhone buzz.
 ///   shareFile()   Settings > Export library: iOS's share sheet (it includes "Save to Files").
@@ -64,6 +67,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     private var liveEnd = Date.distantPast
     private var liveSecondsLeft = -1
     private var liveChain: Task<Void, Never>?     // every Live Activity change waits for the one before it (keeps them in order)
+    private var liveEndTask = UIBackgroundTaskIdentifier.invalid   // extra seconds from iOS while the card is being removed
 
     // MARK: - Setup
 
@@ -78,6 +82,32 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
                                                name: AVAudioSession.interruptionNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(audioServicesReset),
                                                name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        // The app is being closed (swiped away): take the Live Activity with it.
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillClose),
+                                               name: UIApplication.willTerminateNotification, object: nil)
+        // The app was opened: clear any card left behind by an earlier run (a crash, or iOS closing the app).
+        NotificationCenter.default.addObserver(self, selector: #selector(clearLeftoverCard),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        clearLeftoverCard()
+    }
+
+    /// Only when no workout is running or paused, so it can never remove the card of a workout in progress.
+    @objc private func clearLeftoverCard() {
+        if !active { endLiveActivity() }
+    }
+
+    /// iOS calls this just before the app closes, and the app is gone as soon as we return. Removing
+    /// the card is an async job, so we must WAIT for it here (2 seconds at most), or it would never happen.
+    @objc private func appWillClose() {
+        guard #available(iOS 16.2, *) else { return }
+        let cards = Activity<IntervalActivityAttributes>.activities
+        guard !cards.isEmpty else { return }
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            for a in cards { await a.end(nil, dismissalPolicy: .immediate) }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 2)
     }
 
     @objc private func audioInterrupted(_ note: Notification) {
@@ -179,6 +209,10 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         let state = IntervalActivityAttributes.ContentState(
             label: label, colorHex: colorHex, running: running, endDate: end,
             secondsLeft: Int(secondsLeft.rounded()), next: next)
+        // The card's "use by" time. While the app is alive a fresh update always arrives before it (at the
+        // next section). If the app has died, iOS marks the card stale and it shows "Open Interval Studio"
+        // (IntervalLiveActivity.swift). A paused workout gets an hour, as nothing changes while paused.
+        let stale = running ? end.addingTimeInterval(30) : Date().addingTimeInterval(3600)
 
         if let activity = liveActivity as? Activity<IntervalActivityAttributes> {
             // Which things count as "changed"? A new section, pause/resume, a new "next" line, or
@@ -188,7 +222,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
                 || (!running && Int(secondsLeft.rounded()) != liveSecondsLeft)
             guard changed else { return }
             remember(label: label, running: running, next: next, end: end, secondsLeft: secondsLeft)
-            enqueueLive { await activity.update(ActivityContent(state: state, staleDate: nil)) }
+            enqueueLive { await activity.update(ActivityContent(state: state, staleDate: stale)) }
         } else {
             // Not showing yet. First clear any card left behind by an earlier run of the app.
             for old in Activity<IntervalActivityAttributes>.activities {
@@ -197,7 +231,7 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
             do {
                 liveActivity = try Activity.request(
                     attributes: IntervalActivityAttributes(workoutName: workout),
-                    content: ActivityContent(state: state, staleDate: nil),
+                    content: ActivityContent(state: state, staleDate: stale),
                     pushType: nil)
                 remember(label: label, running: running, next: next, end: end, secondsLeft: secondsLeft)
             } catch {
@@ -224,16 +258,34 @@ public class WorkoutPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         liveEnd = end; liveSecondsLeft = Int(secondsLeft.rounded())
     }
 
-    /// Remove the Live Activity (workout over, or the user switched "Keep my music playing" off).
+    /// Remove the Live Activity (workout over, the user switched "Keep my music playing" off, or a
+    /// leftover card was found when the app opened).
+    /// If the workout finishes with the phone locked, iOS may put the app to sleep the moment our sound
+    /// stops, before the card is gone. beginBackgroundTask asks iOS for a few more seconds to finish.
     private func endLiveActivity() {
         guard #available(iOS 16.2, *) else { return }
         if liveActivity != nil || !Activity<IntervalActivityAttributes>.activities.isEmpty {
+            if liveEndTask == .invalid {
+                liveEndTask = UIApplication.shared.beginBackgroundTask(withName: "Remove workout card") { [weak self] in
+                    self?.finishLiveEndTask()   // time ran out: we must hand the extra time back
+                }
+            }
             for a in Activity<IntervalActivityAttributes>.activities {
                 enqueueLive { await a.end(nil, dismissalPolicy: .immediate) }
+            }
+            enqueueLive { [weak self] in
+                DispatchQueue.main.async { self?.finishLiveEndTask() }
             }
         }
         liveActivity = nil
         liveLabel = ""
+    }
+
+    /// Tell iOS we no longer need the extra seconds.
+    private func finishLiveEndTask() {
+        guard liveEndTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(liveEndTask)
+        liveEndTask = .invalid
     }
 
     /// notes = [{ freq, start, dur, gain }, ...]: a short beep or a few beeps in a row.

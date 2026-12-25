@@ -11,11 +11,14 @@ import SwiftUI
 /// THE COUNTDOWN: the app does NOT send a new number every second. It sends the time the section
 /// ENDS, and Text(timerInterval:) counts down to it by itself, even with the app asleep.
 /// When paused there is no end time to count towards, so we show the frozen seconds instead.
+///
+/// STALE: every state comes with a "use by" time. If the app dies (a crash, or iOS closing it) no new
+/// state arrives, iOS sets context.isStale, and we show "Open Interval Studio" instead of an old time.
 struct IntervalLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: IntervalActivityAttributes.self) { context in
             // 1) The lock-screen card (also the banner at the top of the screen).
-            LockScreenCard(state: context.state, workoutName: context.attributes.workoutName)
+            LockScreenCard(state: context.state, workoutName: context.attributes.workoutName, stale: context.isStale)
                 .activityBackgroundTint(Color(hex: context.state.colorHex))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
@@ -25,17 +28,25 @@ struct IntervalLiveActivity: Widget {
                     Text(context.state.label).font(.title2.bold()).foregroundStyle(Color(hex: context.state.colorHex))
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    CountdownText(state: context.state).font(.title2.bold())
+                    if !context.isStale { CountdownText(state: context.state).font(.title2.bold()) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if !context.state.next.isEmpty { Text(context.state.next).font(.footnote).foregroundStyle(.secondary) }
-                    ControlButtons(running: context.state.running)
+                    if context.isStale {
+                        Text("Open Interval Studio").font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        if !context.state.next.isEmpty { Text(context.state.next).font(.footnote).foregroundStyle(.secondary) }
+                        ControlButtons(running: context.state.running)
+                    }
                 }
             } compactLeading: {
                 // 3) Compact (the small pill): section on the left, time on the right.
                 Text(String(context.state.label.prefix(4))).bold().foregroundStyle(Color(hex: context.state.colorHex))
             } compactTrailing: {
-                CountdownText(state: context.state).frame(width: 52).monospacedDigit()
+                if context.isStale {
+                    Text("Open")
+                } else {
+                    CountdownText(state: context.state).frame(width: 52).monospacedDigit()
+                }
             } minimal: {
                 // 4) Minimal (when another app's activity shares the island): just a coloured dot.
                 Circle().fill(Color(hex: context.state.colorHex))
@@ -48,8 +59,25 @@ struct IntervalLiveActivity: Widget {
 struct LockScreenCard: View {
     let state: IntervalActivityAttributes.ContentState
     let workoutName: String
+    let stale: Bool
 
     var body: some View {
+        if stale { staleCard } else { liveCard }
+    }
+
+    /// Shown when the app has gone quiet: no old countdown and no buttons that can't work.
+    /// Tapping the card opens the app, which then removes the card.
+    private var staleCard: some View {
+        VStack(spacing: 4) {
+            Text("Open Interval Studio").font(.title2.bold())
+            if !workoutName.isEmpty { Text(workoutName).font(.caption).opacity(0.7) }
+        }
+        .frame(maxWidth: .infinity)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20).padding(.vertical, 18)
+    }
+
+    private var liveCard: some View {
         VStack(spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
