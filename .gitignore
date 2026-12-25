@@ -23,3 +23,11 @@ android/.idea/
 
 # Files holding passwords or keys
 .env
+
+# iPhone files that Xcode and "npx cap sync" make by themselves (same rules as
+# ios/.gitignore on the ios-version branch), left behind when switching to main (25.12.2026)
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+xcuserdata/
+ios/capacitor-cordova-ios-plugins/

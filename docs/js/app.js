@@ -278,7 +278,7 @@
 
       (inApp ? helpSection('Free and Pro',
         '<p class="setdesc">Without Pro you can build and run one workout at a time. It isn’t saved. You can use beeps or the Female and Male voices. The example workout is always free.</p>' +
-        '<p class="setdesc">Interval Studio Pro saves every workout and unlocks the personality voices (Drill Sergeant, Hype Coach, Calm and Cheeky) and My voice, your own recordings. It starts with a 30-day free trial. If Pro ends, your saved workouts stay on the phone, locked, and come back as soon as you subscribe again.</p>' +
+        '<p class="setdesc">Interval Studio Pro saves every workout and unlocks the personality voices (Drill Sergeant, Hype Coach, Calm and Cheeky) and My voice, your own recordings. Pro has a 30-day free trial, which begins only when you start it through Google Play. It then renews automatically until you cancel. If Pro ends, your saved workouts stay on the phone, locked, and come back as soon as you subscribe again.</p>' +
         '<p class="setdesc">To change or cancel your subscription, go to Settings → Subscription → Manage subscription, which opens Google Play.</p>'
       ) : '') +
 
@@ -303,7 +303,7 @@
 
       helpSection('Backing up your library',
         inApp
-          ? '<p class="setdesc">Your workouts are kept on this phone only, so make a backup now and then. Settings → Export library saves every workout as one file:</p>' +
+          ? '<p class="setdesc">With Pro, your saved workouts are kept on this phone only, so make a backup now and then. Settings → Export library saves every workout as one file:</p>' +
             '<ul class="help-list">' +
               '<li><b>Save to a file</b> — choose Downloads on this phone, or Drive to keep a copy in your Google account.</li>' +
               '<li><b>Send or share…</b> — send it by WhatsApp, email or any other app, for example to move your workouts to a new phone.</li>' +
