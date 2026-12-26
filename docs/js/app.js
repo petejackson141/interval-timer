@@ -42,7 +42,7 @@
         (pid ? navBtn('nav-edit', 'edit', 'Edit this workout', ' data-id="' + ui.esc(pid) + '"') : '') +
         navBtn('settings', 'sliders', 'Settings') +
       '</nav>' +
-      '<nav class="menu menu-foot">' + navBtn('help', 'help', 'How to use') + navBtn('privacy', 'list', 'Privacy policy') + '</nav>' +
+      '<nav class="menu menu-foot">' + navBtn('help', 'help', 'How to use') + navBtn('privacy', 'list', 'Privacy policy') + navBtn('terms', 'list', 'Terms of use') + '</nav>' +
       // Exit app only exists in the Android app (a browser tab can't close itself).
       (IT.native && IT.native.available
         ? '<nav class="menu menu-foot">' + navBtn('exit-app', 'exit', 'Exit app', ' class="danger"') + '</nav>'
@@ -154,6 +154,7 @@
       '<section class="setsec"><h3>About</h3>' +
         '<p class="setdesc">No accounts, no ads, no tracking. Your workouts and recordings stay on this phone.</p>' +
         '<button class="btn ghost wide" data-act="privacy">Privacy policy</button>' +
+        '<button class="btn ghost wide" data-act="terms">Terms of use</button>' +
       '</section>'
     );
     var sid = doc.getElementById('support-id');
@@ -201,7 +202,8 @@
   function paywallFoot() {
     return '<button class="btn ghost wide" data-act="pw-free">Continue with the free version</button>' +
       '<div class="pw-links"><button class="linkbtn" data-act="restore">Restore purchases</button><span>·</span>' +
-      '<button class="linkbtn" data-act="privacy">Privacy</button></div>';
+      '<button class="linkbtn" data-act="privacy">Privacy</button><span>·</span>' +
+      '<button class="linkbtn" data-act="terms">Terms</button></div>';
   }
   function planBtn(key, pkg) {
     var on = PW.pick === key;
@@ -281,7 +283,7 @@
 
       (inApp ? helpSection('Free and Pro',
         '<p class="setdesc">Without Pro you can build and run one workout at a time. It isn’t saved. You can use beeps or the Female and Male voices. The example workout is always free.</p>' +
-        '<p class="setdesc">Interval Studio Pro saves every workout and unlocks the personality voices (Drill Sergeant, Hype Coach, Calm and Cheeky) and My voice, your own recordings. It starts with a 30-day free trial. If Pro ends, your saved workouts stay on the phone, locked, and come back as soon as you subscribe again.</p>' +
+        '<p class="setdesc">Interval Studio Pro saves every workout and unlocks the personality voices (Drill Sergeant, Hype Coach, Calm and Cheeky) and My voice, your own recordings. Pro has a 30-day free trial, which begins only when you start it through Google Play. It then renews automatically until you cancel. If Pro ends, your saved workouts stay on the phone, locked, and come back as soon as you subscribe again.</p>' +
         '<p class="setdesc">To change or cancel your subscription, go to Settings → Subscription → Manage subscription, which opens Google Play.</p>'
       ) : '') +
 
@@ -306,7 +308,7 @@
 
       helpSection('Backing up your library',
         inApp
-          ? '<p class="setdesc">Your workouts are kept on this phone only, so make a backup now and then. Settings → Export library saves every workout as one file:</p>' +
+          ? '<p class="setdesc">With Pro, your saved workouts are kept on this phone only, so make a backup now and then. Settings → Export library saves every workout as one file:</p>' +
             '<ul class="help-list">' +
               '<li><b>Save to a file</b> — choose Downloads on this phone, or Drive to keep a copy in your Google account.</li>' +
               '<li><b>Send or share…</b> — send it by WhatsApp, email or any other app, for example to move your workouts to a new phone.</li>' +
@@ -321,23 +323,29 @@
     );
   }
 
-  // The privacy policy lives in one place, privacy.html (also the public page
-  // linked from Google Play). Here it's loaded from the app's own files and shown
-  // in a sheet, so the app and the web page can never say different things.
-  function openPrivacy() {
+  // The privacy policy and the terms of use each live in one place: privacy.html
+  // and terms.html (also the public pages linked from Google Play). Here a page is
+  // loaded from the app's own files and shown in a sheet, so the app and the web
+  // page can never say different things.
+  //   file  = the page to load, e.g. 'terms.html'
+  //   id    = the id of the <main> element holding the text ('policy' or 'terms')
+  //   title = the heading shown above it in the sheet
+  function openPage(file, id, title) {
     ui.closeOverlay();
-    g.fetch('privacy.html').then(function (r) {
+    g.fetch(file).then(function (r) {
       if (!r.ok && r.status !== 0) throw new Error('missing');   // status 0 = a file bundled in the iPhone app
       return r.text();
     }).then(function (html) {
       var page = new g.DOMParser().parseFromString(html, 'text/html');
-      var main = page.getElementById('policy');
+      var main = page.getElementById(id);
       if (!main) throw new Error('missing');
-      ui.sheet('<h2 class="sheet-title">Privacy policy</h2><div class="policy">' + main.innerHTML + '</div>');
+      ui.sheet('<h2 class="sheet-title">' + title + '</h2><div class="policy">' + main.innerHTML + '</div>');
     }).catch(function () {
-      ui.toast('Couldn’t open the privacy policy.');
+      ui.toast('Couldn’t open the ' + title.toLowerCase() + '.');
     });
   }
+  function openPrivacy() { openPage('privacy.html', 'policy', 'Privacy policy'); }
+  function openTerms() { openPage('terms.html', 'terms', 'Terms of use'); }
 
   function backupFilename() {
     var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
@@ -463,6 +471,7 @@
   on('settings', openSettings);
   on('help', function () { ui.closeOverlay(); openHelp(); });
   on('privacy', openPrivacy);
+  on('terms', openTerms);
   on('paywall', function () { ui.closeOverlay(); openPaywall(); });
   on('locked', function () { openPaywall(); });
   on('pw-free', function () { ui.closeOverlay(); });

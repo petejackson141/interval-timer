@@ -23,7 +23,8 @@
     var list = S.list();
     var body = list.length
       ? list.map(card).join('')
-      : '<div class="empty"><h2>No workouts yet</h2><p>Tap the + button to build one. Pick your sections, set the seconds and save it under any name.</p></div>';
+      : '<div class="empty"><h2>No workouts yet</h2><p>Tap the + button to build one. Pick your sections, set the seconds and ' +
+        (IT.pro.has() ? 'save it under any name.' : 'press Start workout.') + '</p></div>';   // saving needs Pro
     ui.setThemeColor('#F0343F');
     ui.app(
       '<div class="screen library t-idle">' +
