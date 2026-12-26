@@ -20,7 +20,19 @@
   // the Android app the setting is ignored and mixing is always on.
   function mixing() {
     if (IT.native && IT.native.available) return true;
+    if (nativeIos()) return true;
     return IT.store.settings().mix;
+  }
+
+  // True only inside the iPhone app (Capacitor on iOS), not in Safari or on Android.
+  // There the sound setup is done by the app itself (ios/App/App/AppDelegate.swift:
+  // play through the silent switch and mix with other apps' music), so the web code
+  // must leave the audio session alone or it overrides that setup.
+  function nativeIos() {
+    try {
+      var C = g.Capacitor;
+      return !!(C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform && C.getPlatform() === 'ios');
+    } catch (e) { return false; }
   }
 
   // True only if the phone's browser actually implements the audio-session API
@@ -38,6 +50,10 @@
   // making the UI stutter and, worse, kept re-triggering that renegotiation,
   // which is the likely reason music got interrupted and never came back.
   function applySession() {
+    if (nativeIos()) {
+      try { if (silentEl) silentEl.pause(); } catch (e) { /* ignore */ }
+      return; // the iPhone app handles it natively
+    }
     try { if (sessionSupported()) g.navigator.audioSession.type = mixing() ? 'ambient' : 'playback'; } catch (e) { /* ignore */ }
     try {
       if (mixing()) {
@@ -134,7 +150,21 @@
     try { if ('speechSynthesis' in g) g.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
   }
 
+  // iPhone app: beeps are played by iOS itself (see WorkoutPlugin.swift) so they ignore the
+  // silent switch and keep working with the screen locked. The notes from one cue are
+  // collected and sent together, in a single call.
+  var queued = [];
+  function toneNative(freq, start, dur, gain) {
+    queued.push({ freq: freq, start: start, dur: dur, gain: gain });
+    if (queued.length > 1) return;
+    Promise.resolve().then(function () {
+      var notes = queued; queued = [];
+      IT.native.playTones(notes).catch(function () {});
+    });
+  }
+
   function tone(freq, start, dur, gain) {
+    if (IT.native && IT.native.ios) { toneNative(freq, start, dur, gain); return; }
     var c = ensureCtx();
     if (!c) return;
     var t = c.currentTime + start;
@@ -241,13 +271,14 @@
   }
 
   // Vibration. The Android app uses the phone's vibrator directly (works with the
-  // screen off); a browser uses navigator.vibrate where it exists. iPhones have
-  // neither, so the Vibrate choice is hidden there. Returns false if it can't buzz.
+  // screen off); the iPhone app asks iOS for its standard buzz (WorkoutPlugin.swift);
+  // a browser uses navigator.vibrate where it exists. Safari on iPhone has neither, so
+  // the Vibrate choice is hidden there. Returns false if it can't buzz.
   function canVibrate() {
-    return !!(IT.native && IT.native.available) || typeof g.navigator.vibrate === 'function';
+    return !!(IT.native && (IT.native.available || IT.native.ios)) || typeof g.navigator.vibrate === 'function';
   }
   function buzz(pattern) {
-    if (IT.native && IT.native.available) return IT.native.vibrate(pattern);
+    if (IT.native && (IT.native.available || IT.native.ios)) return IT.native.vibrate(pattern);
     try { if (typeof g.navigator.vibrate === 'function') return g.navigator.vibrate(pattern); } catch (e) { /* ignore */ }
     return false;
   }

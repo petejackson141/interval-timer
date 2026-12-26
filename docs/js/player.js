@@ -127,7 +127,7 @@
   // about once a second.
   function nativeSync() {
     var N = IT.native;
-    if (!N || !N.available || !P) return;
+    if (!N || !(N.available || N.ios) || !P) return;
     var st = P.status;
     if (st !== 'running' && st !== 'paused') { P.nativeKey = null; N.stop(); return; }
     var t = nowSec(), segs = P.exp.segments, seg = segs[P.idx], nxt = segs[P.idx + 1];

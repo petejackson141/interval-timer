@@ -10,7 +10,8 @@
   var IT = (g.IT = g.IT || {});
   var C = g.Capacitor;
   var NAME = 'WorkoutNotification';
-  var ok = false;
+  var ok = false;      // the Android app
+  var ios = false;     // the iPhone app (WorkoutPlugin.swift): sound + keep-alive so far
   var active = false;
 
   try {
@@ -28,6 +29,22 @@
     }
   } catch (e) { ok = false; }
 
+  // The iPhone app has the same plugin name. "available" stays Android-only for now,
+  // because it also switches on Android-only things (Exit app, Save as, Vibrate).
+  try {
+    ios = !ok && !!(C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform() === 'ios' &&
+      C.nativePromise && C.addListener && (!C.isPluginAvailable || C.isPluginAvailable(NAME)));
+    if (ios) {
+      // The 4-times-a-second "tick" that keeps the timer and sound cues going with the screen locked.
+      C.addListener(NAME, 'action', function (e) {
+        var a = e && e.action;
+        if (!a || !IT.player) return;
+        if (a === 'tick') IT.player.pulse();
+        else IT.player.remote(a);
+      });
+    }
+  } catch (e) { ios = false; }
+
   function call(method, data) {
     try {
       var p = C.nativePromise(NAME, method, data || {});
@@ -36,13 +53,17 @@
   }
 
   function update(state) {
-    if (!ok) return;
+    if (!ok && !ios) return;
     active = true;
+    if (ios) {
+      // iPhone: "Keep my music playing" means no lock-screen card (see WorkoutPlugin.swift)
+      state = Object.assign({}, state, { keepMusic: !!(IT.store && IT.store.settings().keepMusic) });
+    }
     call('update', state);
   }
 
   function stop() {
-    if (!ok || !active) return;
+    if (!(ok || ios) || !active) return;
     active = false;
     call('stop');
   }
@@ -56,19 +77,40 @@
 
   // Settings > Vibrate: buzz the phone. pattern = [on, off, on, ...] in milliseconds.
   function vibrate(pattern) {
-    if (!ok) return false;
+    if (!ok && !ios) return false;
     call('vibrate', { pattern: pattern });
     return true;
   }
 
   // Library backup. Both return a promise; they reject outside the Android app.
   function ask(method, data) {
-    if (!ok) return Promise.reject(new Error('Not in the Android app'));
+    if (!ok && !ios) return Promise.reject(new Error('Not in the Android or iPhone app'));
     try { return Promise.resolve(C.nativePromise(NAME, method, data)); }
     catch (e) { return Promise.reject(e); }
   }
-  function saveFile(name, text) { return ask('saveFile', { name: name, text: text }); }   // -> { saved: true/false }
+  function saveFile(name, text) { return ok ? ask('saveFile', { name: name, text: text }) : Promise.reject(new Error('Android only')); }   // iPhone: the share sheet has "Save to Files"   // -> { saved: true/false }
   function shareFile(name, text) { return ask('shareFile', { name: name, text: text }); }
 
-  IT.native = { available: ok, update: update, stop: stop, exitApp: exitApp, vibrate: vibrate, saveFile: saveFile, shareFile: shareFile };
+  // iPhone only: beeps and voice clips played by iOS itself (they ignore the silent switch,
+  // mix with music and keep working with the screen locked). Both return a promise.
+  function playTones(notes) {
+    if (!ios) return Promise.reject(new Error('Not in the iPhone app'));
+    try { return Promise.resolve(C.nativePromise(NAME, 'playTones', { notes: notes })); }
+    catch (e) { return Promise.reject(e); }
+  }
+  function playClip(path, volume) {
+    if (!ios) return Promise.reject(new Error('Not in the iPhone app'));
+    try { return Promise.resolve(C.nativePromise(NAME, 'playClip', { path: path, volume: volume })); }
+    catch (e) { return Promise.reject(e); }
+  }
+
+  // iPhone only: hand over one "My voice" recording (a WAV file as base64) so iOS can play it
+  // itself later, with the screen locked. Play it afterwards with playClip('mine/<key>', volume).
+  function loadClip(key, wavBase64) {
+    if (!ios) return Promise.reject(new Error('Not in the iPhone app'));
+    try { return Promise.resolve(C.nativePromise(NAME, 'loadClip', { key: key, wav: wavBase64 })); }
+    catch (e) { return Promise.reject(e); }
+  }
+
+  IT.native = { available: ok, ios: ios, playTones: playTones, playClip: playClip, loadClip: loadClip, update: update, stop: stop, exitApp: exitApp, vibrate: vibrate, saveFile: saveFile, shareFile: shareFile };
 })(self);
